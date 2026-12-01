@@ -311,3 +311,45 @@ cambiarlas al leer.
 8. **Mensaje del coach sustituido** (decisión de Claude): sus acciones
    pendientes pasan a `caducada`, que no cuenta ni como aprobación ni como
    rechazo.
+
+## 11. Modo desarrollador (añadido 2026-11-30)
+
+**Intención (palabras de la persona):** DeepSeek debe entender la app
+completamente y saber que la persona es también su desarrollador; su objetivo
+incluye **mejorar la app**, y le escribe primero en el Centro («Oye Luis,
+identifico que tienes pedazos de app que no usamos de otros deploys, ¿qué te
+parece si los eliminamos?»). Claude Code revisa esas mejoras **cuando la persona
+se lo pide**.
+
+- **Solo para una cuenta.** Se activa por la variable `DESARROLLADOR_EMAIL`
+  (la cuenta de la app de la persona; el valor vive en el entorno, no en el
+  repo). Para cualquier otra cuenta el modo no existe: ni contexto de código ni
+  notas de desarrollador. El email nunca viaja a DeepSeek.
+- **Cómo conoce la app:** en `pnpm build` se genera un **manual de la app**
+  (archivo JSON/Markdown servido solo al servidor):
+  - rutas y pantallas, y qué hace cada sección;
+  - esquema de tablas (de los tipos de la base);
+  - variables de función (`AGENTIC_*`, `AGENT_KERNEL_*`…) y si están
+    encendidas en este despliegue;
+  - resumen de `DECISIONS.md` (títulos + una línea);
+  - **inventario de código muerto** (análisis estático tipo `knip`: archivos,
+    exportaciones y componentes que nada usa; rutas sin enlace).
+  Cada despliegue lo regenera; nunca se queda viejo.
+- **De dónde salen las mejoras:** lo que el agente no pudo hacer (barandilla,
+  campo inexistente, error), lo que la persona deshizo o rechazó, el uso real
+  (tabla nueva de visitas por ruta, solo de esa cuenta: qué pantallas abre y
+  cuáles no en 30 días) y el inventario de código muerto. Solo propone lo que
+  se repite o lo que el inventario demuestra.
+- **Dónde quedan:** tabla `mejoras_app` (`id`, `titulo`, `detalle`,
+  `evidencia jsonb`, `estado`: `nueva | aceptada | descartada | hecha`,
+  `created_at`). La persona responde en el Centro («sí, elimínalo» → `aceptada`;
+  «no» → `descartada`). DeepSeek **no toca código**: solo propone y registra.
+- **Cómo llegan a Claude Code:** comando `pnpm mejoras` que vuelca las
+  `nueva`/`aceptada` a `docs/MEJORAS_IA.md`. Claude lo lee cuando la persona se
+  lo pide y marca `hecha` lo que implementa. Sin GitHub ni claves nuevas.
+- **Ritmo:** etiqueta «Para el desarrollador», separada del coach; como mucho
+  una nota a la semana, más lo que la persona pregunte («¿qué mejorarías?»).
+- **Entrega:** va como **entrega 6**, después de la búsqueda web (necesita el
+  agente, el hilo y el coach proactivo ya construidos). El registro de visitas
+  por ruta puede adelantarse a la entrega 4 para tener 30 días de datos al
+  llegar.
