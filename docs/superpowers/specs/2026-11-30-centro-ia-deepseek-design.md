@@ -340,13 +340,24 @@ se lo pide**.
   (tabla nueva de visitas por ruta, solo de esa cuenta: qué pantallas abre y
   cuáles no en 30 días) y el inventario de código muerto. Solo propone lo que
   se repite o lo que el inventario demuestra.
-- **Dónde quedan:** tabla `mejoras_app` (`id`, `titulo`, `detalle`,
+- **Dónde quedan:** tabla `sugerencias_app` (`id`, `titulo`, `detalle`,
   `evidencia jsonb`, `estado`: `nueva | aceptada | descartada | hecha`,
   `created_at`). La persona responde en el Centro («sí, elimínalo» → `aceptada`;
   «no» → `descartada`). DeepSeek **no toca código**: solo propone y registra.
-- **Cómo llegan a Claude Code:** comando `pnpm mejoras` que vuelca las
-  `nueva`/`aceptada` a `docs/MEJORAS_IA.md`. Claude lo lee cuando la persona se
-  lo pide y marca `hecha` lo que implementa. Sin GitHub ni claves nuevas.
+- **Cómo llegan a Claude Code** (opción A, elegida por la persona): comando
+  `pnpm sugerencias` que vuelca las `nueva`/`aceptada` a
+  `docs/SUGERENCIAS_IA.md`. Claude deja una nota en su memoria para revisarlo
+  al empezar cada trabajo y marca `hecha` lo que implementa. Privado, sin
+  GitHub ni claves nuevas.
+- **Su identidad** (system prompt fijo en cada turno): vive dentro de lifeOS,
+  la app de Luis; Luis es su usuario y su desarrollador; no toca código; quien
+  lo cambia es Claude, el desarrollador que trabaja con Luis; su trabajo es
+  detectar mejoras, explicárselas a Luis y, si acepta, dejarlas escritas como
+  un encargo claro para Claude. Ve también el estado de sus propuestas
+  anteriores (aceptadas, descartadas, hechas) para no repetir lo rechazado y
+  saber qué se construyó.
+- **Fuera por ahora:** automatizar la implementación (issues de GitHub + tarea
+  programada de Claude que abre PRs). La persona lo deja para después.
 - **Ritmo:** etiqueta «Para el desarrollador», separada del coach; como mucho
   una nota a la semana, más lo que la persona pregunte («¿qué mejorarías?»).
 - **Entrega:** va como **entrega 6**, después de la búsqueda web (necesita el
