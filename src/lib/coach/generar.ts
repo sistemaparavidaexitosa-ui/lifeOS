@@ -1,5 +1,7 @@
 import "server-only";
 import { generateJson, COACH_BUDGET } from "@/lib/ai/gemini-provider";
+import { iaDeepSeek } from "@/config/env";
+import { SISTEMA_COACH } from "@/lib/domain/centro/ia/prompt.ts";
 import type { CajaDeHerramientas } from "@/lib/ai/tools";
 import type { InsightContext } from "@/lib/insights/context";
 import { CoachSchema, COACH_RESPONSE_SCHEMA, systemDelCoach, type Momento } from "./prompt";
@@ -70,8 +72,12 @@ export async function generarMensajeCoach(input: {
   momento: Momento;
   today: string;
 }): Promise<CoachResult> {
+  // Spec 2026-11-30: con la IA del Centro, el coach piensa en DeepSeek (el
+  // modelo profundo) y con el carácter de la IA del Centro por delante.
+  const ia = iaDeepSeek();
   const result = await generateJson({
-    system: systemDelCoach(input.momento),
+    ...(ia.activa ? { proveedor: "deepseek" as const, models: [ia.modeloProfundo] } : {}),
+    system: ia.activa ? `${SISTEMA_COACH}\n\n${systemDelCoach(input.momento)}` : systemDelCoach(input.momento),
     prompt: contexto(input.context, input.momento, input.today),
     schema: COACH_RESPONSE_SCHEMA,
     budget: COACH_BUDGET,

@@ -9,7 +9,10 @@
   "packageManager": "pnpm@9.15.4",
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/manual-app.mjs",
     "build": "next build",
+    "manual": "node scripts/manual-app.mjs",
+    "sugerencias": "node --env-file-if-exists=.env.local scripts/sugerencias.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",

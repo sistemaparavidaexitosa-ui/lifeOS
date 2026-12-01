@@ -10,6 +10,12 @@ const nextConfig: NextConfig = {
   experimental: {
     typedRoutes: false
   },
+  // El manual de la app (scripts/manual-app.mjs) se lee con `fs` en runtime:
+  // sin esto Vercel no lo empaqueta con las funciones que lo usan.
+  outputFileTracingIncludes: {
+    "/api/centro/**": ["./.generated/manual-app.json"],
+    "/api/push/dispatch": ["./.generated/manual-app.json"]
+  },
   async headers() {
     return [
       {

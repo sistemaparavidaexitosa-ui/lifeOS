@@ -5362,3 +5362,77 @@ a.ag-progreso-item:active, a.ag-agenda-item:active { transform: scale(0.98); }
 .ag-composer:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ag-text) 25%, transparent); }
 .ag-boton-chico, .ag-boton { transition: transform 160ms var(--ease-out), opacity 150ms ease; }
 .ag-boton-chico:active:not(:disabled), .ag-boton:active { transform: scale(0.96); }
+
+/* ------------------------------------------------------------------------- */
+/* La IA del Centro sobre DeepSeek (spec 2026-11-30): acciones, coach,         */
+/* tarjetas fijadas e historial. Mismas variables que el Centro-agente.        */
+/* ------------------------------------------------------------------------- */
+.ia-accion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ag-line);
+  border-radius: 12px;
+  background: var(--ag-surface);
+  font-size: 14px;
+  color: var(--ag-text);
+}
+.ia-accion-texto { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.ia-accion-estado { color: var(--ag-muted); }
+.ia-accion-deshecha .ia-accion-texto,
+.ia-accion-rechazada .ia-accion-texto { text-decoration: line-through; color: var(--ag-muted); }
+.ia-botones { display: inline-flex; gap: 6px; }
+.ia-boton {
+  border: 1px solid var(--ag-line);
+  background: var(--ag-soft);
+  color: var(--ag-text);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ia-boton:disabled { opacity: 0.5; cursor: default; }
+.ia-boton-fuerte { background: var(--ag-text); color: var(--ag-bg); border-color: transparent; }
+.ia-error { width: 100%; color: #e5484d; font-size: 13px; }
+.ia-propuestas { display: flex; flex-direction: column; gap: 6px; }
+.ia-etiqueta {
+  align-self: flex-start;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ag-muted);
+  border: 1px solid var(--ag-line);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.ia-turno-coach,
+.ia-turno-desarrollador { border-left: 2px solid var(--ag-line); padding-left: 12px; }
+.ia-tarjetas { display: grid; gap: 10px; }
+.ia-tarjeta { position: relative; }
+.ia-tarjeta-quitar {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: none;
+  background: var(--ag-soft);
+  color: var(--ag-muted);
+  cursor: pointer;
+}
+.ia-historial {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--ag-line);
+  border-radius: 16px;
+  background: var(--ag-bg);
+}
+.ia-historial-cabecera { display: flex; justify-content: space-between; align-items: center; }
+.ia-historial-sub { margin-top: 8px; font-size: 12px; color: var(--ag-muted); }

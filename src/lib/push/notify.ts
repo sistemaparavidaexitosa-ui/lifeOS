@@ -40,6 +40,12 @@ export interface NotifyInput {
    * sonar.
    */
   dedupeKey: string;
+  /**
+   * Spec 2026-11-30: se apunta en la bandeja (para el dedupe del reloj) pero
+   * ya leído y sin push. Es como el coach deja de saturar: su mensaje vive en
+   * el Centro, no en el teléfono.
+   */
+  silencioso?: boolean;
 }
 
 export async function notify(input: NotifyInput): Promise<void> {
@@ -131,7 +137,8 @@ export async function notifySystem(input: NotifyInput): Promise<boolean> {
           title: input.title,
           body: input.body,
           href: input.href,
-          dedupe_key: input.dedupeKey
+          dedupe_key: input.dedupeKey,
+          ...(input.silencioso ? { read_at: new Date().toISOString(), delivered_at: new Date().toISOString() } : {})
         },
         { onConflict: "user_id,dedupe_key", ignoreDuplicates: true }
       )
@@ -142,6 +149,7 @@ export async function notifySystem(input: NotifyInput): Promise<boolean> {
     // alguien dos veces por lo mismo.
     const creado = data?.[0]?.id;
     if (!creado) return false;
+    if (input.silencioso) return true;
 
     const resultado = await sendPush(input.userId, {
       title: input.title,

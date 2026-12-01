@@ -11,6 +11,25 @@ import { startRitual } from "@/lib/ritual/actions";
 import { IconClose } from "@/components/icons";
 import { MARCA_DE_FILA } from "@/lib/domain/centro/interprete/analizar.ts";
 import Composer from "./Composer";
+import { HistorialIa, LineaDeAccion, PropuestasDelCoach, TarjetasFijadas, type AccionIa, type PropuestaCoach } from "./PiezasIa";
+import type { AnySection } from "@/lib/domain/centro/runtime/types.ts";
+
+/** Lo que la IA de DeepSeek añade a un turno (spec 2026-11-30). */
+interface ExtraIa {
+  tipo: "chat" | "coach" | "desarrollador";
+  acciones: AccionIa[];
+  propuestas: PropuestaCoach[];
+}
+
+interface MensajeIa {
+  id: string;
+  rol: "persona" | "agente";
+  tipo: ExtraIa["tipo"];
+  texto: string;
+  secciones: AnySection[];
+  acciones: AccionIa[];
+  propuestas: PropuestaCoach[];
+}
 
 const LIMITE_MS = 45_000;
 
@@ -65,6 +84,41 @@ export default function CentroAgente({
   // `enviar` sin ver `ocupado` — sin esto, un clic durante un turno en vuelo
   // abriría un segundo turno concurrente.
   const enVuelo = useRef(false);
+  // Spec 2026-11-30: con la IA de DeepSeek, el hilo viene del servidor.
+  const [ia, setIa] = useState(false);
+  const [extras, setExtras] = useState<Record<string, ExtraIa>>({});
+  const [tarjetas, setTarjetas] = useState<AnySection[]>([]);
+  const [historialAbierto, setHistorialAbierto] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    void fetch("/api/centro/hilo")
+      .then((r) => (r.ok ? (r.json() as Promise<{ hilo: MensajeIa[]; tarjetas: AnySection[] }>) : null))
+      .catch(() => null)
+      .then((r) => {
+        if (!vivo || !r) return;
+        setIa(true);
+        setTarjetas(r.tarjetas ?? []);
+        setExtras(Object.fromEntries(r.hilo.map((m) => [m.id, { tipo: m.tipo, acciones: m.acciones, propuestas: m.propuestas }])));
+        // Lo guardado va DESPUÉS de «Hoy» y ANTES de lo que se haya escrito ya.
+        setHilo((h) => {
+          const hoy = h.filter((t) => t.id === "hoy");
+          const resto = h.filter((t) => t.id !== "hoy");
+          return [...hoy, ...r.hilo.map((m) => ({ id: m.id, rol: m.rol, texto: m.texto, secciones: m.secciones })), ...resto];
+        });
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  function cambiarAccion(turnoId: string, a: AccionIa) {
+    setExtras((x) => {
+      const e = x[turnoId];
+      if (!e) return x;
+      return { ...x, [turnoId]: { ...e, acciones: e.acciones.map((y) => (y.id === a.id ? a : y)) } };
+    });
+  }
 
   // Primer turno: «Hoy», de /api/centro (que ya devuelve `screen` con el flag).
   useEffect(() => {
@@ -173,8 +227,12 @@ export default function CentroAgente({
         body: JSON.stringify({ texto, historial, ...(modo ? { modo } : {}) }),
         signal: AbortSignal.timeout(LIMITE_MS)
       });
-      const r = res.ok ? ((await res.json()) as { turno?: { id: string; texto: string; secciones: Turno["secciones"] } }) : null;
+      const r = res.ok ? ((await res.json()) as { turno?: { id: string; texto: string; secciones: Turno["secciones"]; accionesIa?: AccionIa[] } }) : null;
       const t = r?.turno;
+      if (t?.accionesIa?.length) {
+        const acciones = t.accionesIa;
+        setExtras((x) => ({ ...x, [t.id]: { tipo: "chat", acciones, propuestas: [] } }));
+      }
       setHilo((h) =>
         agregar(
           h,
@@ -212,6 +270,11 @@ export default function CentroAgente({
             </span>
             LifeOS
           </span>
+          {ia && (
+            <button type="button" className="ia-boton" onClick={() => setHistorialAbierto((v) => !v)} aria-expanded={historialAbierto}>
+              Historial
+            </button>
+          )}
           <button className="ag-cerrar" onClick={onCerrar} aria-label="Cerrar el centro">
             <IconClose width={20} height={20} />
           </button>
@@ -219,6 +282,8 @@ export default function CentroAgente({
 
         <main className="ag-hilo" aria-live="polite">
           {cargandoHoy && <div className="ag-esqueleto" aria-label="Cargando" />}
+          {historialAbierto && <HistorialIa onCerrar={() => setHistorialAbierto(false)} />}
+          {!hilo.some((t) => t.id === "hoy") && <TarjetasFijadas tarjetas={tarjetas} onIrA={onIrA} onQuitada={(id) => setTarjetas((ts) => ts.filter((x) => x.id !== id))} />}
           {hilo.map((t) =>
             t.rol === "persona" ? (
               <p key={t.id} className="ag-burbuja">
@@ -226,7 +291,9 @@ export default function CentroAgente({
                 {t.texto.replace(MARCA_DE_FILA, "")}
               </p>
             ) : (
-              <section key={t.id} className="ag-turno">
+              <section key={t.id} className={`ag-turno${extras[t.id]?.tipo && extras[t.id]?.tipo !== "chat" ? ` ia-turno-${extras[t.id]?.tipo}` : ""}`}>
+                {extras[t.id]?.tipo === "coach" && <span className="ia-etiqueta">Coach</span>}
+                {extras[t.id]?.tipo === "desarrollador" && <span className="ia-etiqueta">Para el desarrollador</span>}
                 {t.texto && (
                   <p className="ag-respuesta">
                     <span className="ag-logo-marca" aria-hidden>
@@ -250,6 +317,11 @@ export default function CentroAgente({
                     onNavegar={onIrA}
                   />
                 )}
+                {extras[t.id]?.acciones.map((a) => (
+                  <LineaDeAccion key={a.id} accion={a} onCambio={(n) => cambiarAccion(t.id, n)} />
+                ))}
+                {extras[t.id] && <PropuestasDelCoach propuestas={extras[t.id]!.propuestas} workspaceId={workspaceId} />}
+                {t.id === "hoy" && <TarjetasFijadas tarjetas={tarjetas} onIrA={onIrA} onQuitada={(id) => setTarjetas((ts) => ts.filter((x) => x.id !== id))} />}
               </section>
             )
           )}

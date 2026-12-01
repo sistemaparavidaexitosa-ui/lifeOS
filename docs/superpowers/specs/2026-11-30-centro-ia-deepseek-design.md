@@ -1,6 +1,6 @@
 # La IA del Centro: una persona que actúa (DeepSeek, acceso directo con barandillas)
 
-Fecha: 2026-11-30 · Rama: `feat/centro-ia-deepseek` · Estado: borrador para aprobación
+Fecha: 2026-11-30 · Rama: `feat/centro-ia-deepseek` · Estado: aprobado y construido (D-210); sin probar con el modelo real
 
 ## 1. Intención
 

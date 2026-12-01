@@ -1,4 +1,5 @@
 import "server-only";
+import { iaDeepSeek } from "@/config/env";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { crearCajaDeHerramientas } from "@/lib/ai/tools";
@@ -238,9 +239,22 @@ export async function generarYGuardarMensajeDiario(entrada: EntradaCoach): Promi
     : await generarMensajeCoach({ context, tools: caja, momento, today });
   if (!result.ok) return { ok: false, reason: result.reason };
 
+  // Spec 2026-11-30: con la IA del Centro, el mensaje va al hilo del Centro
+  // como `coach`, SIN leer. Si el anterior tampoco se leyó, este lo sustituye
+  // en vez de apilarse (sus propuestas se van con él por la cascada).
+  const enElCentro = iaDeepSeek().activa;
+  if (enElCentro) {
+    await supabase.from("ai_chat_messages").delete().eq("user_id", userId).eq("kind", "coach").is("leido_at", null);
+  }
   const { data: guardado, error } = await supabase
     .from("ai_chat_messages")
-    .insert({ user_id: userId, role: "assistant", content: result.mensaje, fact_ids: result.factIds })
+    .insert({
+      user_id: userId,
+      role: "assistant",
+      content: result.mensaje,
+      fact_ids: result.factIds,
+      ...(enElCentro ? { kind: "coach", leido_at: null } : {})
+    })
     .select("id")
     .single();
   if (error || !guardado) return { ok: false, reason: error?.message ?? "No se pudo guardar el mensaje." };
