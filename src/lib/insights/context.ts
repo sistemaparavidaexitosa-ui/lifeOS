@@ -152,7 +152,8 @@ export const TABLAS_CONSULTABLES = {
   family_members: { domain: "money", fecha: "created_at", select: "id, name, member_type, relationship, created_at" },
 
   // ---------------------------------------------------------------- deudas
-  debts: { domain: "debt", fecha: "created_at", select: "id, name, balance, rate, min_payment, due_day, created_at" },
+  debts: { domain: "debt", fecha: "created_at", select: "id, name, balance, rate, min_payment, due_day, original_amount, started_on, created_at" },
+  debt_adjustments: { domain: "debt", fecha: "occurred_on", select: "id, debt_id, kind, amount, occurred_on, note, created_at" },
 
   // --------------------------------------------------------------- hábitos
   habits: { domain: "habits", fecha: "created_at", select: "id, name, category, routine_id, duration_min, position, created_at" },

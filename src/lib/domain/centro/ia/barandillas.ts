@@ -40,6 +40,7 @@ export const TABLAS_DINERO: readonly string[] = [
   "assets",
   "liabilities",
   "debts",
+  "debt_adjustments",
   "cashback_cards",
   "cashback_redemptions",
   "watchlist"

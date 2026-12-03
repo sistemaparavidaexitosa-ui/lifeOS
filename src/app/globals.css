@@ -5480,3 +5480,79 @@ a.ag-progreso-item:active, a.ag-agenda-item:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) {
   .ag-entra, .ag-hilo > .ag-turno, .ag-hilo > .ag-burbuja, .ag-esq-linea, .ag-esq-chip { animation: none; }
 }
+
+/* ========================================================================== */
+/* DEUDAS (D-213) — lo aportado, lo que falta y su curva                      */
+/* ========================================================================== */
+.deuda-fila {
+  display: block;
+  padding: 14px 15px;
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.deuda-fila:active {
+  transform: scale(0.99);
+}
+@media (hover: hover) {
+  .deuda-fila:hover {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  }
+}
+.deuda-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.deuda-campo > span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.deuda-plan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 9rem);
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface2);
+}
+.deuda-plan > p {
+  grid-column: 1 / -1;
+}
+.deuda-movs {
+  display: flex;
+  flex-direction: column;
+}
+.deuda-mov {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.deuda-mov:last-child {
+  border-bottom: none;
+}
+.deuda-mov-punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+.deuda-mov-punto.baja {
+  background: var(--ok);
+}
+.deuda-mov-punto.sube {
+  background: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .deuda-fila {
+    transition: none;
+  }
+  .deuda-fila:active {
+    transform: none;
+  }
+}

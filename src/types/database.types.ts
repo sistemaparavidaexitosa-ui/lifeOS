@@ -986,6 +986,47 @@ export type Database = {
         }
         Relationships: []
       }
+      debt_adjustments: {
+        Row: {
+          amount: number
+          created_at: string
+          debt_id: string
+          id: string
+          kind: string
+          note: string
+          occurred_on: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          debt_id: string
+          id?: string
+          kind: string
+          note?: string
+          occurred_on: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          debt_id?: string
+          id?: string
+          kind?: string
+          note?: string
+          occurred_on?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "debt_adjustments_debt_id_fkey"
+            columns: ["debt_id"]
+            isOneToOne: false
+            referencedRelation: "debts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       debts: {
         Row: {
           balance: number
@@ -994,7 +1035,9 @@ export type Database = {
           id: string
           min_payment: number
           name: string
+          original_amount: number | null
           rate: number
+          started_on: string | null
           user_id: string
         }
         Insert: {
@@ -1004,7 +1047,9 @@ export type Database = {
           id?: string
           min_payment?: number
           name: string
+          original_amount?: number | null
           rate?: number
+          started_on?: string | null
           user_id: string
         }
         Update: {
@@ -1014,7 +1059,9 @@ export type Database = {
           id?: string
           min_payment?: number
           name?: string
+          original_amount?: number | null
           rate?: number
+          started_on?: string | null
           user_id?: string
         }
         Relationships: []

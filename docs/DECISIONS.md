@@ -4281,3 +4281,20 @@ implementa:
   (`visibilitychange`) tras 15 min o más oculta, `RitualHost` abre el Centro: una
   app que sale del fondo no pide nada al servidor. Reglas puras en
   `domain/centro/apertura.ts` (`marcaDeVisita`, `vuelveComoVisitaNueva`).
+
+- **D-213 · Deudas: lo aportado, lo que falta y su curva.** (2026-12-03) Una
+  deuda era un número (`debts.balance`) que se sobreescribía; los pagos ya
+  existían como gastos con `journal_entries.debt_id` (ADR-016) pero `/debt` no
+  los mostraba. Ahora: **los pagos siguen en el ledger** (decisión de la
+  persona: así no se cuenta dos veces y entran al presupuesto); «Registrar
+  aportación» en la deuda crea ese gasto con `postTransaction` (categoría
+  «Deudas»). Migración 0082: `debts.original_amount` y `started_on` (NULL en
+  las viejas: el original se deriva como saldo + pagos − ajustes, que cuadra)
+  y `debt_adjustments` para lo que SUBE una deuda (cargos, intereses) o la
+  corrige; un trigger aplica cada ajuste a `balance`, sin bajar de 0. Editar
+  el saldo a mano deja un ajuste. Lo que el original dice de más se pagó antes
+  de registrarla y cuenta como aportación. `/debt/[id]`: saldo restante,
+  avance, curva (historia en escalón + proyección punteada que responde al
+  pago mensual) y la lista de aportaciones y cargos; `/debt` suma todas en una
+  curva y dice cuándo quedas libre pagando el mínimo. Cálculo puro en
+  `src/lib/domain/money/curva-deuda.ts`.
