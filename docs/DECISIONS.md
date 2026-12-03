@@ -4256,3 +4256,18 @@ implementa:
   que `pnpm sugerencias` vuelca a `docs/SUGERENCIAS_IA.md` para Claude Code.
   `IA_PROVEEDOR=deepseek` desvía también los demás `generateJson`.
   **Nunca se ha visto una respuesta real de DeepSeek**: ver antes de encender.
+- **D-211 · La app abre en el Centro, de una vez.** (2026-12-02) Con
+  `AGENTIC_CENTER_RUNTIME`, el Centro se abre **siempre** al empezar la visita
+  por `/` o `/home`, sea cual sea `nav_mode` (decisión de la persona); sin el
+  flag, D-166 intacto. Los enlaces directos y la mitad de una visita siguen sin
+  taparse. **Sin doble salto:** el layout decide con solo cabeceras, antes del
+  límite de Suspense, y su `fallback` es `CentroEsqueleto` (la misma geometría
+  que el Centro), así el primer HTML ya trae el Centro y Home nunca asoma.
+  `RitualGate` carga `cargarInicioCentro()` (`src/lib/centro/inicio.ts`: «Hoy»,
+  chips e hilo de la IA, en paralelo) y el Centro se hidrata con eso sin pedir
+  nada. Las sugerencias esperan como mucho 2,5 s; si tardan, siguen con
+  `after()` (la franja ya se reservó). Abierto con el botón: un solo `fetch` a
+  `/api/centro/inicio` (antes tres) y entrada animada `.ag-entra`. La animación
+  de pantalla `nx-entra` ya no toca `.ag-shell`: fundía el Centro desde 0 y se
+  veía Home a través. Medido en local (Chromium, 390×844): ningún fotograma con
+  Home visible, el Centro llega con contenido y sin indicador de carga.
