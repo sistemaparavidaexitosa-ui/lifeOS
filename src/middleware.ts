@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "@/config/env";
+import { MINUTOS_DE_VISITA, marcaDeVisita } from "@/lib/domain/centro/apertura.ts";
 
 /**
  * Tope de tiempo para averiguar quién eres. Existe por un 504 en producción
@@ -112,13 +113,29 @@ export async function middleware(request: NextRequest) {
   // dura el navegador abierto, que es exactamente lo que significa «visita»; la
   // cabecera se la lleva el Server Component, que ya puede decidir. De paso deja
   // de depender de `sessionStorage`, que en una ventana privada estricta lanza.
-  const visitaNueva = !request.cookies.has(VISITA);
+  //
+  // D-212: la cookie dura `MINUTOS_DE_VISITA` sin actividad (se renueva en
+  // cada petición), solo un documento empieza visita y `/` no la gasta. Ver
+  // `marcaDeVisita` en domain/centro/apertura.ts.
+  const marca = marcaDeVisita({
+    tieneMarca: request.cookies.has(VISITA),
+    esDocumento:
+      request.method === "GET" &&
+      !request.headers.has("rsc") &&
+      !request.headers.has("next-router-prefetch") &&
+      (request.headers.get("sec-fetch-dest") === "document" || (request.headers.get("accept") ?? "").includes("text/html")),
+    ruta: request.nextUrl.pathname
+  });
+  const visitaNueva = marca.nueva;
+  const ponerMarca = (r: NextResponse) => {
+    if (marca.renovar) r.cookies.set(VISITA, "1", { path: "/", sameSite: "lax", httpOnly: false, maxAge: MINUTOS_DE_VISITA * 60 });
+  };
   if (visitaNueva) requestHeaders.set(VISITA_HEADER, "1");
   requestHeaders.set(RUTA_HEADER, request.nextUrl.pathname);
 
   let response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
-  if (visitaNueva) response.cookies.set(VISITA, "1", { path: "/", sameSite: "lax", httpOnly: false });
+  ponerMarca(response);
 
   // Un único abort para todo lo que este request le pregunte a Supabase: al
   // vencer el plazo corta el fetch en vuelo Y hace que los reintentos internos
@@ -146,7 +163,7 @@ export async function middleware(request: NextRequest) {
         // La respuesta se REHACE aquí, así que la marca de visita hay que
         // volver a ponerla o se pierde justo en los requests que refrescan la
         // sesión — que son muchos, y el centro se abriría una y otra vez.
-        if (visitaNueva) response.cookies.set(VISITA, "1", { path: "/", sameSite: "lax", httpOnly: false });
+        ponerMarca(response);
         for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
       }
     }

@@ -1,7 +1,7 @@
 // tests/domain/centro-apertura.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { debeAbrirseElCentro, esModoNavegacion, matutinoInicial, vistaInicial } from "../../src/lib/domain/centro/apertura.ts";
+import { debeAbrirseElCentro, esModoNavegacion, marcaDeVisita, matutinoInicial, MINUTOS_DE_VISITA, vistaInicial, vuelveComoVisitaNueva } from "../../src/lib/domain/centro/apertura.ts";
 
 // Cuándo se abre el centro solo (D-166). Son tres condiciones y las tres
 // importan: el modo, que sea el principio de una visita, y que la visita haya
@@ -87,4 +87,29 @@ test("matutinoInicial: sin arranque, aunque el agente esté encendido → false"
 
 test("matutinoInicial: agente apagado, aunque hubiera arranque → false", () => {
   assert.strictEqual(matutinoInicial({ hayArranque: true, agente: false }), false);
+});
+
+// D-212: la marca de visita caduca y solo un documento la empieza.
+
+test("marcaDeVisita: un documento sin marca empieza visita y pone la cookie", () => {
+  assert.deepStrictEqual(marcaDeVisita({ tieneMarca: false, esDocumento: true, ruta: "/home" }), { nueva: true, renovar: true });
+});
+
+test("marcaDeVisita: con marca no es nueva, pero se renueva (actividad)", () => {
+  assert.deepStrictEqual(marcaDeVisita({ tieneMarca: true, esDocumento: true, ruta: "/home" }), { nueva: false, renovar: true });
+  assert.deepStrictEqual(marcaDeVisita({ tieneMarca: true, esDocumento: false, ruta: "/api/centro" }), { nueva: false, renovar: true });
+});
+
+test("marcaDeVisita: un fetch o un prefetch no se lleva la visita", () => {
+  assert.deepStrictEqual(marcaDeVisita({ tieneMarca: false, esDocumento: false, ruta: "/api/push" }), { nueva: false, renovar: false });
+});
+
+test("marcaDeVisita: la raíz solo redirige, no gasta la visita de /home", () => {
+  assert.deepStrictEqual(marcaDeVisita({ tieneMarca: false, esDocumento: true, ruta: "/" }), { nueva: false, renovar: false });
+});
+
+test("vuelveComoVisitaNueva: a partir de MINUTOS_DE_VISITA oculta", () => {
+  assert.strictEqual(vuelveComoVisitaNueva(MINUTOS_DE_VISITA * 60_000 - 1), false);
+  assert.strictEqual(vuelveComoVisitaNueva(MINUTOS_DE_VISITA * 60_000), true);
+  assert.strictEqual(vuelveComoVisitaNueva(5_000), false);
 });

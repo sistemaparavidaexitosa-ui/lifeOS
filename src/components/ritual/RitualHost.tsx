@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { ContenidoDelRitual } from "@/lib/data/ritual";
-import { matutinoInicial, vistaInicial, type ModoNavegacion } from "@/lib/domain/centro/apertura.ts";
+import { matutinoInicial, vistaInicial, vuelveComoVisitaNueva, type ModoNavegacion } from "@/lib/domain/centro/apertura.ts";
 import { contenidoParaRepetir, setNavMode } from "@/lib/ritual/actions";
 import RitualOverlay from "./RitualOverlay";
 import CentroPremium from "./CentroPremium";
@@ -103,6 +103,25 @@ export default function RitualHost({
     if (tomarPeticionPendiente()) mostrarCentro();
     return () => window.removeEventListener(EVENTO_ABRIR_CENTRO, mostrarCentro);
   }, [mostrarCentro]);
+
+  // D-212: «siempre el Centro» también al VOLVER a la app. Una app instalada
+  // que sale del segundo plano no pide nada al servidor, así que la cookie de
+  // visita no se entera: lo decide el tiempo que estuvo oculta. Solo con el
+  // agente; sin él, D-166 intacto.
+  useEffect(() => {
+    if (!agente) return;
+    let ocultaDesde: number | null = document.visibilityState === "hidden" ? Date.now() : null;
+    function alCambiar() {
+      if (document.visibilityState === "hidden") {
+        ocultaDesde = Date.now();
+        return;
+      }
+      if (ocultaDesde !== null && vuelveComoVisitaNueva(Date.now() - ocultaDesde)) mostrarCentro();
+      ocultaDesde = null;
+    }
+    document.addEventListener("visibilitychange", alCambiar);
+    return () => document.removeEventListener("visibilitychange", alCambiar);
+  }, [agente, mostrarCentro]);
 
   // Al terminar u omitir el ritual se cae en el centro, que es la puerta. En
   // modo habitual no: allí el cierre del ritual es el de siempre.
