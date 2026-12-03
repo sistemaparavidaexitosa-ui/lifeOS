@@ -10,6 +10,8 @@ interface DebtLite {
   rate: number;
   minPayment: number;
   dueDay: number;
+  originalAmount?: number | null;
+  startedOn?: string | null;
 }
 
 export default function DebtForm({ debt }: { debt?: DebtLite }) {
@@ -41,15 +43,50 @@ export default function DebtForm({ debt }: { debt?: DebtLite }) {
         }
         className="flex flex-col gap-2"
       >
-        <input name="name" placeholder="Nombre" defaultValue={debt?.name} required />
+        <input name="name" placeholder="Nombre (tarjeta, préstamo…)" defaultValue={debt?.name} required />
         <div className="grid grid-cols-2 gap-2">
-          <input name="balance" type="number" step="0.01" placeholder="Saldo" defaultValue={debt?.balance} />
-          <input name="rate" type="number" step="0.1" placeholder="Tasa anual %" defaultValue={debt?.rate} />
+          <label className="deuda-campo">
+            <span>{debt ? "Saldo de hoy" : "Saldo actual"}</span>
+            <input name="balance" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={debt?.balance} required />
+          </label>
+          <label className="deuda-campo">
+            <span>Monto original</span>
+            <input
+              name="originalAmount"
+              type="number"
+              step="0.01"
+              min="0"
+              inputMode="decimal"
+              placeholder={debt ? "Calculado" : "= saldo actual"}
+              defaultValue={debt?.originalAmount ?? undefined}
+            />
+          </label>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <input name="minPayment" type="number" step="0.01" placeholder="Pago mínimo" defaultValue={debt?.minPayment} />
-          <input name="dueDay" type="number" min={1} max={28} placeholder="Día de pago" defaultValue={debt?.dueDay ?? 1} />
+          <label className="deuda-campo">
+            <span>Tasa anual %</span>
+            <input name="rate" type="number" step="0.1" min="0" inputMode="decimal" defaultValue={debt?.rate} />
+          </label>
+          <label className="deuda-campo">
+            <span>Pago mínimo</span>
+            <input name="minPayment" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={debt?.minPayment} />
+          </label>
         </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="deuda-campo">
+            <span>Día de pago</span>
+            <input name="dueDay" type="number" min={1} max={28} defaultValue={debt?.dueDay ?? 1} />
+          </label>
+          <label className="deuda-campo">
+            <span>Desde</span>
+            <input name="startedOn" type="date" defaultValue={debt?.startedOn ?? undefined} />
+          </label>
+        </div>
+        {debt && (
+          <p className="text-xs" style={{ color: "var(--muted)" }}>
+            Cambiar el saldo aquí lo registra como ajuste. Para un pago, usa «Registrar aportación».
+          </p>
+        )}
         {error && <div className="text-xs" style={{ color: "var(--danger)" }}>{error}</div>}
         <div className="flex gap-2">
           {debt && (
