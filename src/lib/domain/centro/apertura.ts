@@ -93,3 +93,48 @@ export interface EntradaMatutinoInicial {
 export function matutinoInicial(e: EntradaMatutinoInicial): boolean {
   return e.hayArranque && e.agente;
 }
+
+/**
+ * Cuánto dura una «visita» sin actividad (D-212). Pasado esto, volver a la app
+ * cuenta como abrirla: el Centro aparece otra vez.
+ *
+ * Antes la marca de visita era una cookie de sesión (sin `Max-Age`), «lo que
+ * dura el navegador abierto». En la app instalada del iPhone eso es casi
+ * nunca: iOS conserva esa cookie días, así que la persona abría la app y el
+ * servidor seguía viéndola «a mitad de visita» — y el Centro no salía.
+ */
+export const MINUTOS_DE_VISITA = 15;
+
+export interface EntradaMarcaDeVisita {
+  /** La petición trae ya la cookie de visita (con actividad en los últimos minutos). */
+  tieneMarca: boolean;
+  /** Es la carga de un documento HTML, no un fetch, una API ni un prefetch de Next. */
+  esDocumento: boolean;
+  ruta: string;
+}
+
+/**
+ * Qué hace el middleware con la marca de visita (D-212). Pura.
+ *
+ *  · `nueva`: esta petición EMPIEZA una visita (la cabecera `x-visita-nueva`).
+ *  · `renovar`: poner la cookie con `MINUTOS_DE_VISITA` más de vida.
+ *
+ * Solo un DOCUMENTO empieza una visita: si un fetch de fondo o un prefetch se
+ * llevaba la marca, el documento que venía detrás ya no la veía. Y la raíz `/`
+ * tampoco, porque solo redirige a `/home`: gastaba la marca y `/home` llegaba
+ * sin ella.
+ */
+export function marcaDeVisita(e: EntradaMarcaDeVisita): { nueva: boolean; renovar: boolean } {
+  if (e.tieneMarca) return { nueva: false, renovar: true };
+  if (e.esDocumento && e.ruta !== "/") return { nueva: true, renovar: true };
+  return { nueva: false, renovar: false };
+}
+
+/**
+ * Volver a la app desde segundo plano (D-212). Una app instalada que vuelve
+ * del fondo NO hace ninguna petición: el servidor no se entera. Lo decide el
+ * cliente con el tiempo que la pestaña estuvo oculta.
+ */
+export function vuelveComoVisitaNueva(msOculta: number): boolean {
+  return msOculta >= MINUTOS_DE_VISITA * 60_000;
+}

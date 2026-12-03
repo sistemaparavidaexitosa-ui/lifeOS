@@ -4271,3 +4271,13 @@ implementa:
   de pantalla `nx-entra` ya no toca `.ag-shell`: fundía el Centro desde 0 y se
   veía Home a través. Medido en local (Chromium, 390×844): ningún fotograma con
   Home visible, el Centro llega con contenido y sin indicador de carga.
+- **D-212 · «Siempre el Centro» también en la app instalada.** (2026-12-03)
+  D-211 no abría el Centro en el iPhone: la marca de visita era una cookie de
+  sesión, e iOS la conserva días en la app instalada, así que el servidor nunca
+  veía una visita nueva. Ahora la cookie dura `MINUTOS_DE_VISITA` (15) sin
+  actividad y se renueva en cada petición. Solo un documento HTML empieza
+  visita (un fetch o un prefetch ya no se la lleva), y `/` tampoco, porque solo
+  redirige y dejaba a `/home` sin la marca. Al volver del segundo plano
+  (`visibilitychange`) tras 15 min o más oculta, `RitualHost` abre el Centro: una
+  app que sale del fondo no pide nada al servidor. Reglas puras en
+  `domain/centro/apertura.ts` (`marcaDeVisita`, `vuelveComoVisitaNueva`).
