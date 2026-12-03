@@ -226,7 +226,7 @@ function auditarBusquedas(cerebro: Cerebro, toolRounds: number) {
  * persona, con los límites de `planDeRecordar`. Nunca rompe el turno: un
  * fallo aquí es una línea en el log.
  */
-async function recordar(b: { texto: string; ambito: MemoryScope }, cerebro: Cerebro) {
+export async function recordar(b: { texto: string; ambito: MemoryScope }, cerebro: Pick<Cerebro, "supabase" | "user" | "today">) {
   try {
     const { data: existentes, error } = await cerebro.supabase
       .from("memory_items")

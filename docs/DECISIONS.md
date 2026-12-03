@@ -4222,3 +4222,52 @@ implementa:
   captura ya no se bloquea mientras el servidor contesta (se encolan). La barra
   de vistas deja de ser fija: era una tercera franja fija y se escondía bajo
   las pestañas de la sección.
+
+- **D-210 · La IA del Centro actúa: DeepSeek, acceso directo con barandillas.**
+  Encargo de la persona (2026-11-30): la IA «se sentía como tonta»; tiene que
+  ser una réplica suya en acciones y un coach personal («directo pero cálido»).
+  Spec `docs/superpowers/specs/2026-11-30-centro-ia-deepseek-design.md`.
+  Detrás de `CENTRO_IA_DEEPSEEK=1` + `DEEPSEEK_API_KEY` (y el Centro-agente,
+  `AGENTIC_CENTER_RUNTIME`). **Un solo agente con herramientas nativas**
+  (`lib/centro/ia/turno.ts`, formato OpenAI de DeepSeek, `deepseek-flash`
+  verificado en api-docs el 2026-12-01): el JSON de bloques de D-194 se queda
+  para el camino viejo. **Lectura directa** por `agente_consultar` (0081):
+  SELECT libre, `security invoker` (la RLS de la persona), `stable` (plpgsql no
+  escribe), 4 s, 200 filas, filtrado antes en `domain/centro/ia/sql.ts`.
+  **Escritura directa con barandillas** (`domain/centro/ia/barandillas.ts`):
+  `TABLAS_PROHIBIDAS` + las del agente nunca, columnas protegidas, reglas que
+  la base no garantiza (transiciones de tareas, D-200), y cada acción en
+  `agente_acciones` con la fila de antes y las hijas de la cascada para
+  **Deshacer siempre**. **Contra la recomendación** (adaptadores por tabla), por
+  decisión de la persona. **B → A:** crear/editar directo; borrar y dinero
+  preguntan hasta 5 aprobaciones seguidas por `tabla:operacion`; deshacer o
+  rechazar vuelve a preguntar. **Rompe D-108 a conciencia:** la IA ve y toca
+  todo lo que la persona ve, también filas de otros miembros de sus espacios,
+  y eso viaja a DeepSeek (decisión de la persona). `ai_domains` sigue mandando.
+  **El hilo lo guarda el servidor** (`ai_chat_messages.kind`); el `historial`
+  del cliente se ignora. **El coach escribe en el Centro**, con DeepSeek: un
+  mensaje no leído se sustituye en vez de apilarse, y su push solo sale con
+  `notification_prefs.coach_push` (apagado). **Tarjetas fijadas**
+  (`centro_tarjetas`): una consulta guardada que se recalcula al abrir.
+  **Internet** con `/v1/tools/search` y `/v1/tools/fetch` de DeepSeek (la
+  misma llave). **Modo desarrollador** solo para `DESARROLLADOR_EMAIL`: manual
+  generado en `prebuild` (`scripts/manual-app.mjs`: rutas, variables,
+  decisiones, código sin usar), nota semanal los lunes, y `sugerencias_app`
+  que `pnpm sugerencias` vuelca a `docs/SUGERENCIAS_IA.md` para Claude Code.
+  `IA_PROVEEDOR=deepseek` desvía también los demás `generateJson`.
+  **Nunca se ha visto una respuesta real de DeepSeek**: ver antes de encender.
+- **D-211 · La app abre en el Centro, de una vez.** (2026-12-02) Con
+  `AGENTIC_CENTER_RUNTIME`, el Centro se abre **siempre** al empezar la visita
+  por `/` o `/home`, sea cual sea `nav_mode` (decisión de la persona); sin el
+  flag, D-166 intacto. Los enlaces directos y la mitad de una visita siguen sin
+  taparse. **Sin doble salto:** el layout decide con solo cabeceras, antes del
+  límite de Suspense, y su `fallback` es `CentroEsqueleto` (la misma geometría
+  que el Centro), así el primer HTML ya trae el Centro y Home nunca asoma.
+  `RitualGate` carga `cargarInicioCentro()` (`src/lib/centro/inicio.ts`: «Hoy»,
+  chips e hilo de la IA, en paralelo) y el Centro se hidrata con eso sin pedir
+  nada. Las sugerencias esperan como mucho 2,5 s; si tardan, siguen con
+  `after()` (la franja ya se reservó). Abierto con el botón: un solo `fetch` a
+  `/api/centro/inicio` (antes tres) y entrada animada `.ag-entra`. La animación
+  de pantalla `nx-entra` ya no toca `.ag-shell`: fundía el Centro desde 0 y se
+  veía Home a través. Medido en local (Chromium, 390×844): ningún fotograma con
+  Home visible, el Centro llega con contenido y sin indicador de carga.

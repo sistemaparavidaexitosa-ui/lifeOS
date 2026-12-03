@@ -5,7 +5,8 @@ import { publicEnv, flagsDelRuntime } from "@/config/env";
 import { getPersonalWorkspace } from "@/lib/data/workspaces";
 import { headers } from "next/headers";
 import { greetingFor } from "@/lib/domain/datetime.ts";
-import { debeAbrirseElCentro } from "@/lib/domain/centro/apertura.ts";
+import { debeAbrirseElCentro, vistaInicial } from "@/lib/domain/centro/apertura.ts";
+import { cargarInicioCentro, type InicioCentro } from "@/lib/centro/inicio";
 import RitualHost, { type DatosDelRitual } from "./RitualHost";
 
 /**
@@ -89,6 +90,7 @@ export default async function RitualGate() {
   // `x-forwarded-…` y compañía no valen aquí: se lee la cabecera propia, que
   // solo puede haber puesto nuestro middleware.
   const cabeceras = await headers();
+  const agente = flagsDelRuntime().runtime;
   const abrirCentro = debeAbrirseElCentro({
     modo: puerta.navMode,
     inicioDeVisita: cabeceras.get("x-visita-nueva") === "1",
@@ -96,19 +98,31 @@ export default async function RitualGate() {
     // internas de Next no están garantizadas en la primera petición del
     // documento, que es justo la que importa aquí. Sin ella no se abre, que es
     // el lado seguro: siempre queda el botón.
-    ruta: cabeceras.get("x-ruta") ?? ""
+    ruta: cabeceras.get("x-ruta") ?? "",
+    // D-211: con el agente, siempre el Centro al empezar la visita.
+    agente
   });
+
+  // D-211: TODO EN PARALELO. Si ya se sabe que se abre el Centro, sus datos
+  // empiezan a cargarse a la vez que el arranque y el espacio; si solo se sabe
+  // al ver el arranque (agente + rutina de hoy), justo después. Así el Centro
+  // llega pintado en este mismo HTML y no pide nada al hidratar.
+  const centroYa: Promise<InicioCentro | null> = agente && abrirCentro ? cargarInicioCentro() : Promise.resolve(null);
+  const [datos, espacio, inicioYa] = await Promise.all([datosDeHoy(), getPersonalWorkspace(), centroYa]);
+  const seAbre = agente && vistaInicial({ hayArranque: Boolean(datos), abrirCentro, agente }) === "centro";
+  const inicioCentro = seAbre ? (inicioYa ?? (await cargarInicioCentro())) : null;
 
   return (
     <RitualHost
-      datos={await datosDeHoy()}
+      datos={datos}
+      inicioCentro={inicioCentro}
       abrirCentro={abrirCentro}
       navMode={puerta.navMode}
       // D-194: con el runtime encendido, el Centro es el agente — su propia
       // superficie, sin nada del armazón premium.
-      agente={flagsDelRuntime().runtime}
+      agente={agente}
       ritualPermitido={puerta.settings.enabled}
-      workspaceId={(await getPersonalWorkspace())?.id ?? null}
+      workspaceId={espacio?.id ?? null}
       hourLocal={puerta.hourLocal}
       // El saludo viaja ya hecho para que el centro pinte al instante, sin
       // esperar a `/api/centro`.

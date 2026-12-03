@@ -11,8 +11,48 @@ import { startRitual } from "@/lib/ritual/actions";
 import { IconClose } from "@/components/icons";
 import { MARCA_DE_FILA } from "@/lib/domain/centro/interprete/analizar.ts";
 import Composer from "./Composer";
+import { BloquesEsqueleto } from "./CentroEsqueleto";
+import { HistorialIa, LineaDeAccion, PropuestasDelCoach, TarjetasFijadas, type AccionIa, type PropuestaCoach } from "./PiezasIa";
+import type { AnySection } from "@/lib/domain/centro/runtime/types.ts";
+import type { InicioCentro } from "@/lib/centro/inicio";
+
+/** Lo que la IA de DeepSeek añade a un turno (spec 2026-11-30). */
+interface ExtraIa {
+  tipo: "chat" | "coach" | "desarrollador";
+  acciones: AccionIa[];
+  propuestas: PropuestaCoach[];
+}
+
+interface MensajeIa {
+  id: string;
+  rol: "persona" | "agente";
+  tipo: ExtraIa["tipo"];
+  texto: string;
+  secciones: AnySection[];
+  acciones: AccionIa[];
+  propuestas: PropuestaCoach[];
+}
 
 const LIMITE_MS = 45_000;
+
+/** El turno «Hoy». NUNCA una pantalla en blanco: si no llegó, lo dice en una línea. */
+function turnoHoy(screen: Screen | null): Turno {
+  return screen
+    ? { id: "hoy", rol: "agente", texto: "", secciones: screen.sections }
+    : { id: "hoy", rol: "agente", texto: "No pude preparar tu día ahora. Pregúntame lo que necesites.", secciones: [] };
+}
+
+/** El estado de arranque a partir de lo que trajo el servidor (D-211). */
+function estadoInicial(i: InicioCentro) {
+  const guardados = (i.ia?.hilo ?? []) as unknown as MensajeIa[];
+  return {
+    hilo: [turnoHoy(i.screen), ...guardados.map((m) => ({ id: m.id, rol: m.rol, texto: m.texto, secciones: m.secciones }))] as Turno[],
+    extras: Object.fromEntries(guardados.map((m) => [m.id, { tipo: m.tipo, acciones: m.acciones, propuestas: m.propuestas }])) as Record<string, ExtraIa>,
+    tarjetas: (i.ia?.tarjetas ?? []) as AnySection[],
+    ia: Boolean(i.ia),
+    chips: i.chips
+  };
+}
 
 /**
  * El Centro como agente de interfaz (D-194).
@@ -30,7 +70,9 @@ export default function CentroAgente({
   // con `RitualHost` lo pasa igual que a `CentroPremium`.
   locale: _locale,
   matutino = false,
-  onMatutinoRegistrado
+  onMatutinoRegistrado,
+  inicial = null,
+  entrada = "animada"
 }: {
   onCerrar: () => void;
   onIrA: () => void;
@@ -51,11 +93,20 @@ export default function CentroAgente({
    * no — cada reapertura sumaría una fila más por algo que solo pasó una vez.
    */
   onMatutinoRegistrado?: () => void;
+  /**
+   * D-211: lo que el layout ya cargó en el servidor. Con esto el Centro se
+   * pinta completo en el primer HTML y no pide nada. Sin esto (abierto con el
+   * botón), UN solo `fetch` a `/api/centro/inicio`.
+   */
+  inicial?: InicioCentro | null;
+  /** «fija» cuando reemplaza al esqueleto del primer HTML: no debe volver a entrar animado. */
+  entrada?: "animada" | "fija";
 }) {
-  const [hilo, setHilo] = useState<Turno[]>([]);
-  const [cargandoHoy, setCargandoHoy] = useState(true);
+  const [arranque] = useState(() => (inicial ? estadoInicial(inicial) : null));
+  const [hilo, setHilo] = useState<Turno[]>(() => arranque?.hilo ?? []);
+  const [cargandoHoy, setCargandoHoy] = useState(!arranque);
   const [pensando, setPensando] = useState(false);
-  const [chips, setChips] = useState<{ id: string; texto: string }[]>([]);
+  const [chips, setChips] = useState<{ id: string; texto: string }[]>(() => arranque?.chips ?? []);
   // La hoja del «+» vive aquí y no en el compositor: Escape la cierra a ELLA
   // primero, en vez de cerrar el Centro y perder la conversación.
   const [hojaAbierta, setHojaAbierta] = useState(false);
@@ -65,43 +116,44 @@ export default function CentroAgente({
   // `enviar` sin ver `ocupado` — sin esto, un clic durante un turno en vuelo
   // abriría un segundo turno concurrente.
   const enVuelo = useRef(false);
+  // Spec 2026-11-30: con la IA de DeepSeek, el hilo viene del servidor.
+  const [ia, setIa] = useState(() => arranque?.ia ?? false);
+  const [extras, setExtras] = useState<Record<string, ExtraIa>>(() => arranque?.extras ?? {});
+  const [tarjetas, setTarjetas] = useState<AnySection[]>(() => arranque?.tarjetas ?? []);
+  const [historialAbierto, setHistorialAbierto] = useState(false);
 
-  // Primer turno: «Hoy», de /api/centro (que ya devuelve `screen` con el flag).
+  // D-211: UN viaje, y solo si el servidor no lo trajo ya.
   useEffect(() => {
+    if (arranque) return;
     let vivo = true;
-    void fetch("/api/centro")
-      .then((r) => (r.ok ? (r.json() as Promise<{ screen?: Screen | null }>) : null))
+    void fetch("/api/centro/inicio")
+      .then((r) => (r.ok ? (r.json() as Promise<InicioCentro>) : null))
       .catch(() => null)
       .then((r) => {
         if (!vivo) return;
         setCargandoHoy(false);
-        // NUNCA una pantalla en blanco: si «Hoy» no llegó, el turno lo dice y
-        // el compositor queda como el paso obvio que sigue.
-        const hoy: Turno = r?.screen
-          ? { id: "hoy", rol: "agente", texto: "", secciones: r.screen.sections }
-          : { id: "hoy", rol: "agente", texto: "No pude preparar tu día ahora. Pregúntame lo que necesites.", secciones: [] };
-        // «Hoy» va SIEMPRE primero, pero sin borrar lo que ya hubiera: la
-        // persona puede haber preguntado antes de que llegara.
-        setHilo((h) => [hoy, ...h]);
+        const e = estadoInicial(r ?? { screen: null, chips: [], ia: null });
+        setIa(e.ia);
+        setTarjetas(e.tarjetas);
+        setChips(e.chips);
+        setExtras((x) => ({ ...e.extras, ...x }));
+        // «Hoy» y lo guardado van PRIMERO, sin borrar lo que la persona haya
+        // escrito mientras tanto.
+        setHilo((h) => [...e.hilo, ...h.filter((t) => t.id !== "hoy")]);
       });
     return () => {
       vivo = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una sola vez al montar.
   }, []);
 
-  // D-204: lo que el Centro sabe hacer, para pintarlo como frases pulsables.
-  useEffect(() => {
-    let vivo = true;
-    void fetch("/api/centro/chips")
-      .then((r) => (r.ok ? (r.json() as Promise<{ chips?: { id: string; texto: string }[] }>) : null))
-      .catch(() => null)
-      .then((r) => {
-        if (vivo) setChips(r?.chips ?? []);
-      });
-    return () => {
-      vivo = false;
-    };
-  }, []);
+  function cambiarAccion(turnoId: string, a: AccionIa) {
+    setExtras((x) => {
+      const e = x[turnoId];
+      if (!e) return x;
+      return { ...x, [turnoId]: { ...e, acciones: e.acciones.map((y) => (y.id === a.id ? a : y)) } };
+    });
+  }
 
   useEffect(() => {
     const el = shellRef.current;
@@ -173,8 +225,12 @@ export default function CentroAgente({
         body: JSON.stringify({ texto, historial, ...(modo ? { modo } : {}) }),
         signal: AbortSignal.timeout(LIMITE_MS)
       });
-      const r = res.ok ? ((await res.json()) as { turno?: { id: string; texto: string; secciones: Turno["secciones"] } }) : null;
+      const r = res.ok ? ((await res.json()) as { turno?: { id: string; texto: string; secciones: Turno["secciones"]; accionesIa?: AccionIa[] } }) : null;
       const t = r?.turno;
+      if (t?.accionesIa?.length) {
+        const acciones = t.accionesIa;
+        setExtras((x) => ({ ...x, [t.id]: { tipo: "chat", acciones, propuestas: [] } }));
+      }
       setHilo((h) =>
         agregar(
           h,
@@ -204,7 +260,7 @@ export default function CentroAgente({
 
   return (
     <ContextoDelAgente.Provider value={{ workspaceId, enviar, enfocar, ocupado: pensando }}>
-      <div ref={shellRef} className="ag-shell" role="dialog" aria-modal="true" aria-label="Centro">
+      <div ref={shellRef} className={`ag-shell${entrada === "animada" ? " ag-entra" : ""}`} role="dialog" aria-modal="true" aria-label="Centro">
         <header className="ag-cabecera">
           <span className="ag-logo">
             <span className="ag-logo-marca" aria-hidden>
@@ -212,13 +268,24 @@ export default function CentroAgente({
             </span>
             LifeOS
           </span>
+          {ia && (
+            <button type="button" className="ia-boton" onClick={() => setHistorialAbierto((v) => !v)} aria-expanded={historialAbierto}>
+              Historial
+            </button>
+          )}
           <button className="ag-cerrar" onClick={onCerrar} aria-label="Cerrar el centro">
             <IconClose width={20} height={20} />
           </button>
         </header>
 
         <main className="ag-hilo" aria-live="polite">
-          {cargandoHoy && <div className="ag-esqueleto" aria-label="Cargando" />}
+          {cargandoHoy && (
+            <div className="ag-cargando" role="status" aria-label="Cargando">
+              <BloquesEsqueleto />
+            </div>
+          )}
+          {historialAbierto && <HistorialIa onCerrar={() => setHistorialAbierto(false)} />}
+          {!hilo.some((t) => t.id === "hoy") && <TarjetasFijadas tarjetas={tarjetas} onIrA={onIrA} onQuitada={(id) => setTarjetas((ts) => ts.filter((x) => x.id !== id))} />}
           {hilo.map((t) =>
             t.rol === "persona" ? (
               <p key={t.id} className="ag-burbuja">
@@ -226,7 +293,9 @@ export default function CentroAgente({
                 {t.texto.replace(MARCA_DE_FILA, "")}
               </p>
             ) : (
-              <section key={t.id} className="ag-turno">
+              <section key={t.id} className={`ag-turno${extras[t.id]?.tipo && extras[t.id]?.tipo !== "chat" ? ` ia-turno-${extras[t.id]?.tipo}` : ""}`}>
+                {extras[t.id]?.tipo === "coach" && <span className="ia-etiqueta">Coach</span>}
+                {extras[t.id]?.tipo === "desarrollador" && <span className="ia-etiqueta">Para el desarrollador</span>}
                 {t.texto && (
                   <p className="ag-respuesta">
                     <span className="ag-logo-marca" aria-hidden>
@@ -250,6 +319,11 @@ export default function CentroAgente({
                     onNavegar={onIrA}
                   />
                 )}
+                {extras[t.id]?.acciones.map((a) => (
+                  <LineaDeAccion key={a.id} accion={a} onCambio={(n) => cambiarAccion(t.id, n)} />
+                ))}
+                {extras[t.id] && <PropuestasDelCoach propuestas={extras[t.id]!.propuestas} workspaceId={workspaceId} />}
+                {t.id === "hoy" && <TarjetasFijadas tarjetas={tarjetas} onIrA={onIrA} onQuitada={(id) => setTarjetas((ts) => ts.filter((x) => x.id !== id))} />}
               </section>
             )
           )}

@@ -21,7 +21,14 @@ export function pedirAbrirCentro() {
 /** `true` (y la consume) si alguien pidió abrir el Centro antes de que el anfitrión montara. */
 export function tomarPeticionPendiente(): boolean {
   const w = window as unknown as { __abrirCentroPendiente?: boolean };
-  const habia = Boolean(w.__abrirCentroPendiente);
+  // Spec 2026-11-30: el aviso del coach lleva a `?centro=1`.
+  const porUrl = new URLSearchParams(window.location.search).get("centro") === "1";
+  if (porUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("centro");
+    window.history.replaceState(window.history.state, "", url);
+  }
+  const habia = Boolean(w.__abrirCentroPendiente) || porUrl;
   w.__abrirCentroPendiente = false;
   return habia;
 }

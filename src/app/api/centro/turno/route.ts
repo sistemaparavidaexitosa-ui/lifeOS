@@ -3,6 +3,8 @@ import { z } from "zod";
 import { flagsDelRuntime } from "@/config/env";
 import { getSessionUser } from "@/lib/data/session";
 import { pensarTurno } from "@/lib/centro/agente/pensar";
+import { pensarTurnoIA } from "@/lib/centro/ia/turno";
+import { iaDeepSeek } from "@/config/env";
 import { MAX_HISTORIAL, MAX_TEXTO_HISTORIAL } from "@/lib/domain/centro/agente/hilo.ts";
 import type { Action } from "@/lib/domain/centro/runtime/types.ts";
 
@@ -26,6 +28,12 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ ok: false, reason: "Sin sesión." }, { status: 401 });
   const e = Entrada.safeParse(await req.json().catch(() => null));
   if (!e.success) return NextResponse.json({ ok: false, reason: "Entrada inválida." }, { status: 400 });
+  // Spec 2026-11-30: con la IA de DeepSeek encendida, el hilo lo guarda el
+  // servidor y el `historial` del cliente se ignora.
+  if (iaDeepSeek().activa) {
+    const turno = await pensarTurnoIA({ texto: e.data.texto, modo: e.data.modo });
+    return NextResponse.json({ ok: true, turno: { ...turno, acciones: [] as Action[], accionesIa: turno.acciones } });
+  }
   const turno = await pensarTurno(e.data);
   // `acciones` es parte del contrato (spec §Respuesta de la ruta): el agente
   // solo PROPONE (recomendaciones), así que hoy va siempre vacío.

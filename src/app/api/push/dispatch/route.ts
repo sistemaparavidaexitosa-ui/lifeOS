@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { secretoValido } from "@/lib/api/secreto";
 import { requirePushDispatchSecret } from "@/config/env";
 import { notifySystem } from "@/lib/push/notify";
+import { iaDeepSeek } from "@/config/env";
+import { despacharNotaDesarrollador } from "@/lib/centro/ia/desarrollador";
 import { addDaysISO, DEFAULT_TIMEZONE, isValidTimeZone, timeInTimeZone, todayInTimeZone } from "@/lib/domain/datetime.ts";
 import {
   recordatoriosQueTocan,
@@ -85,12 +87,14 @@ export async function POST(request: Request) {
   const estilo = await despacharEstilo(supabase, ahora, inicio);
   const insights = await despacharInsightsHabitos(supabase, ahora, inicio);
   const briefs = await despacharBriefs(supabase, ahora, inicio);
+  // Spec 2026-11-30 §11: una vez por semana, solo para DESARROLLADOR_EMAIL.
+  const desarrollador = Date.now() - inicio < 40_000 ? await despacharNotaDesarrollador(supabase, ahora) : 0;
   const reintentos = await reintentarPendientes(supabase);
 
   // «creados» y «entregados» se cuentan aparte a propósito: sin ningún
   // dispositivo suscrito se crean avisos que no se entregan, y mezclarlo
   // haría parecer que el reloj no hizo nada.
-  return NextResponse.json({ ok: true, recordatorios, vencimientos, coach, identidad, estilo, insights, briefs, entregados: reintentos });
+  return NextResponse.json({ ok: true, recordatorios, vencimientos, coach, identidad, estilo, insights, briefs, desarrollador, entregados: reintentos });
 }
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -290,7 +294,7 @@ async function despacharCoach(supabase: Admin, ahora: Date, inicio: number): Pro
   // golpe en vez de una consulta por usuario: son dos viajes, no doscientos.
   const [{ data: perfiles }, { data: prefs }] = await Promise.all([
     supabase.from("profiles").select("user_id, timezone").limit(1000),
-    supabase.from("notification_prefs").select("user_id, coach_enabled, coach_morning_hour, coach_night_hour")
+    supabase.from("notification_prefs").select("user_id, coach_enabled, coach_morning_hour, coach_night_hour, coach_push")
   ]);
 
   if (!perfiles?.length) return 0;
@@ -342,8 +346,11 @@ async function despacharCoach(supabase: Admin, ahora: Date, inicio: number): Pro
         body: mensaje.resumen ?? "",
         // Lleva al chat, que es donde está el mensaje entero y donde se le
         // puede contestar. El aviso es el titular; la conversación es el sitio.
-        href: "/home?chat=1",
-        dedupeKey
+        href: iaDeepSeek().activa ? "/home?centro=1" : "/home?chat=1",
+        dedupeKey,
+        // Spec 2026-11-30: con la IA del Centro, el coach escribe en el Centro
+        // y el aviso solo sale si la persona lo pidió (apagado por defecto).
+        silencioso: iaDeepSeek().activa && !(fila?.coach_push ?? false)
       });
       enviados++;
 
@@ -472,7 +479,7 @@ async function despacharInsightsHabitos(supabase: Admin, ahora: Date, inicio: nu
 
   const [{ data: perfiles }, { data: prefs }] = await Promise.all([
     supabase.from("profiles").select("user_id, timezone").limit(1000),
-    supabase.from("notification_prefs").select("user_id, coach_enabled, coach_morning_hour, coach_night_hour")
+    supabase.from("notification_prefs").select("user_id, coach_enabled, coach_morning_hour, coach_night_hour, coach_push")
   ]);
   if (!perfiles?.length) return 0;
   const prefsPorUsuario = new Map((prefs ?? []).map((p) => [p.user_id, p]));

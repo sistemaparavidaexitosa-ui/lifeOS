@@ -64,13 +64,100 @@ export type Database = {
         }
         Relationships: []
       }
+      agente_acciones: {
+        Row: {
+          antes: Json | null
+          cascada: Json
+          created_at: string
+          despues: Json | null
+          estado: string
+          fila_id: string | null
+          id: string
+          mensaje_id: string | null
+          motivo: string | null
+          operacion: string
+          origen: string
+          propuesta: Json | null
+          resuelta_at: string | null
+          resumen: string
+          tabla: string
+          tipo: string
+          user_id: string
+        }
+        Insert: {
+          antes?: Json | null
+          cascada?: Json
+          created_at?: string
+          despues?: Json | null
+          estado: string
+          fila_id?: string | null
+          id?: string
+          mensaje_id?: string | null
+          motivo?: string | null
+          operacion: string
+          origen?: string
+          propuesta?: Json | null
+          resuelta_at?: string | null
+          resumen?: string
+          tabla: string
+          tipo: string
+          user_id: string
+        }
+        Update: {
+          antes?: Json | null
+          cascada?: Json
+          created_at?: string
+          despues?: Json | null
+          estado?: string
+          fila_id?: string | null
+          id?: string
+          mensaje_id?: string | null
+          motivo?: string | null
+          operacion?: string
+          origen?: string
+          propuesta?: Json | null
+          resuelta_at?: string | null
+          resumen?: string
+          tabla?: string
+          tipo?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      agente_confianza: {
+        Row: {
+          aprobaciones_seguidas: number
+          directo: boolean
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aprobaciones_seguidas?: number
+          directo?: boolean
+          tipo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aprobaciones_seguidas?: number
+          directo?: boolean
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_chat_messages: {
         Row: {
           content: string
           created_at: string
           fact_ids: string[]
           id: string
+          kind: string
+          leido_at: string | null
           role: string
+          secciones: Json
           user_id: string
         }
         Insert: {
@@ -78,7 +165,10 @@ export type Database = {
           created_at?: string
           fact_ids?: string[]
           id?: string
+          kind?: string
+          leido_at?: string | null
           role: string
+          secciones?: Json
           user_id: string
         }
         Update: {
@@ -86,7 +176,10 @@ export type Database = {
           created_at?: string
           fact_ids?: string[]
           id?: string
+          kind?: string
+          leido_at?: string | null
           role?: string
+          secciones?: Json
           user_id?: string
         }
         Relationships: []
@@ -595,6 +688,39 @@ export type Database = {
           local_date?: string
           outcome?: string
           resumen?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      centro_tarjetas: {
+        Row: {
+          consulta: string
+          created_at: string
+          id: string
+          parametros: Json
+          posicion: number
+          seccion: string
+          titulo: string
+          user_id: string
+        }
+        Insert: {
+          consulta: string
+          created_at?: string
+          id?: string
+          parametros?: Json
+          posicion?: number
+          seccion: string
+          titulo: string
+          user_id: string
+        }
+        Update: {
+          consulta?: string
+          created_at?: string
+          id?: string
+          parametros?: Json
+          posicion?: number
+          seccion?: string
+          titulo?: string
           user_id?: string
         }
         Relationships: []
@@ -2533,6 +2659,7 @@ export type Database = {
           coach_enabled: boolean
           coach_morning_hour: number
           coach_night_hour: number
+          coach_push: boolean
           created_at: string
           digest_hour: number
           due_digest: boolean
@@ -2545,6 +2672,7 @@ export type Database = {
           coach_enabled?: boolean
           coach_morning_hour?: number
           coach_night_hour?: number
+          coach_push?: boolean
           created_at?: string
           digest_hour?: number
           due_digest?: boolean
@@ -2557,6 +2685,7 @@ export type Database = {
           coach_enabled?: boolean
           coach_morning_hour?: number
           coach_night_hour?: number
+          coach_push?: boolean
           created_at?: string
           digest_hour?: number
           due_digest?: boolean
@@ -3291,6 +3420,39 @@ export type Database = {
           target?: number
           target_date?: string | null
           type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      sugerencias_app: {
+        Row: {
+          created_at: string
+          detalle: string
+          estado: string
+          evidencia: Json
+          id: string
+          titulo: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          detalle?: string
+          estado?: string
+          evidencia?: Json
+          id?: string
+          titulo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          detalle?: string
+          estado?: string
+          evidencia?: Json
+          id?: string
+          titulo?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: []

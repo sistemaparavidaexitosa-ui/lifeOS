@@ -1,11 +1,14 @@
 import { Suspense } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AppShell from "@/components/AppShell";
 import NotificationsBell from "@/components/NotificationsBell";
 import PushSetup from "@/components/PushSetup";
 import RitualGate from "@/components/ritual/RitualGate";
+import CentroEsqueleto from "@/components/centro-agente/CentroEsqueleto";
+import { flagsDelRuntime } from "@/config/env";
+import { debeAbrirseElCentro } from "@/lib/domain/centro/apertura.ts";
 import { getPersonalWorkspace } from "@/lib/data/workspaces";
 import { getSessionUser } from "@/lib/data/session";
 
@@ -44,6 +47,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // contenido se movería un frame después, en cada carga de página.
   const chatCollapsed = (await cookies()).get("lifeos_chat_collapsed")?.value === "1";
 
+  // D-211: ¿esta carga empieza en el Centro? Solo cabeceras, cero consultas:
+  // se decide ANTES del límite de Suspense para que el primer HTML ya traiga
+  // la forma del Centro encima de todo. Sin esto Home se pintaba entero y el
+  // Centro le caía encima medio segundo después (el doble salto).
+  const cabeceras = await headers();
+  const empiezaEnElCentro =
+    flagsDelRuntime().runtime &&
+    debeAbrirseElCentro({
+      modo: "habitual",
+      agente: true,
+      inicioDeVisita: cabeceras.get("x-visita-nueva") === "1",
+      ruta: cabeceras.get("x-ruta") ?? ""
+    });
+
   return (
     <AppShell
       userName={profile.name || "Usuario"}
@@ -76,7 +93,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         TODAS las pantallas y no puede retrasar el pintado de ninguna. Casi
         siempre devuelve `null`, que es el caso normal: nace apagado.
       */}
-      <Suspense fallback={null}>
+      <Suspense fallback={empiezaEnElCentro ? <CentroEsqueleto /> : null}>
         <RitualGate />
       </Suspense>
     </AppShell>

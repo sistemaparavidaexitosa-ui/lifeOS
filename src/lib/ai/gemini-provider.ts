@@ -168,6 +168,11 @@ export interface GenerateJsonInput<T> {
    * leer la fila → proponer ya son cuatro.
    */
   maxToolRounds?: number;
+  /**
+   * Spec 2026-11-30: `deepseek` desvía la llamada a DeepSeek. Sin indicarlo,
+   * manda `IA_PROVEEDOR` (por defecto Gemini).
+   */
+  proveedor?: "gemini" | "deepseek";
 }
 
 export interface GenerateJsonResult<T> {
@@ -544,6 +549,12 @@ async function conversarConModelo<T>(
  * El contrato de D-021 no cambia: NUNCA LANZA.
  */
 export async function generateJson<T>(input: GenerateJsonInput<T>): Promise<GenerateJsonResult<T>> {
+  const proveedor = input.proveedor ?? (process.env.IA_PROVEEDOR?.trim().toLowerCase() === "deepseek" ? "deepseek" : "gemini");
+  if (proveedor === "deepseek") {
+    const { generarJsonDeepSeek } = await import("./deepseek-provider");
+    return generarJsonDeepSeek({ ...input, maxTokens: input.budget.maxOutputTokens, modelo: input.models?.[0] });
+  }
+
   let apiKey: string;
   try {
     apiKey = requireGeminiApiKey();

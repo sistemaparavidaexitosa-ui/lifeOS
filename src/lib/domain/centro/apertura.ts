@@ -27,6 +27,12 @@ export interface EntradaApertura {
   /** Es el principio de una visita: pestaña nueva, o la PWA recién abierta. */
   inicioDeVisita: boolean;
   ruta: string;
+  /**
+   * AGENTIC_CENTER_RUNTIME (D-194). Con el agente, el Centro ES la puerta de la
+   * app: se abre siempre al empezar la visita, sea cual sea el modo (D-211,
+   * «siempre el Centro»). Sin él, el modo manda como siempre.
+   */
+  agente?: boolean;
 }
 
 /**
@@ -41,7 +47,7 @@ export interface EntradaApertura {
  * En cualquier otro caso el centro sigue estando a un clic, en su botón.
  */
 export function debeAbrirseElCentro(e: EntradaApertura): boolean {
-  return e.modo === "premium" && e.inicioDeVisita && esEntrada(e.ruta);
+  return (e.agente === true || e.modo === "premium") && e.inicioDeVisita && esEntrada(e.ruta);
 }
 
 export interface EntradaVistaInicial {

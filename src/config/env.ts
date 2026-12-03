@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { jwkFromPrivateKey, normalizeVapidSubject } from "@/lib/domain/push/vapid.ts";
 import { resolverFlags, type FlagsDelRuntime } from "@/lib/domain/centro/runtime/flags.ts";
+import { resolverIaDeepSeek, type ConfigIaDeepSeek } from "@/lib/domain/centro/ia/config.ts";
 
 const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().default("http://localhost:54321"),
@@ -335,4 +336,17 @@ function parsearJwk(valor: string): JsonWebKey {
  */
 export function flagsDelRuntime(): FlagsDelRuntime {
   return resolverFlags(process.env);
+}
+
+/**
+ * La IA del Centro sobre DeepSeek (spec 2026-11-30). Pura lectura del entorno;
+ * la regla vive en `resolverIaDeepSeek`, que es pura y está probada.
+ *
+ * - `CENTRO_IA_DEEPSEEK=1` enciende el agente nuevo (y exige `DEEPSEEK_API_KEY`).
+ * - `DEEPSEEK_MODEL` / `DEEPSEEK_MODEL_PROFUNDO`: verificar los nombres en
+ *   api-docs.deepseek.com, no de memoria (lección D-193).
+ * - `DESARROLLADOR_EMAIL`: la única cuenta con modo desarrollador.
+ */
+export function iaDeepSeek(): ConfigIaDeepSeek {
+  return resolverIaDeepSeek(process.env);
 }

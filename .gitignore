@@ -56,3 +56,6 @@ agents/.venv/
 agents/.env
 agents/**/__pycache__/
 agents/.pytest_cache/
+
+# Manual de la app para la IA (scripts/manual-app.mjs, en prebuild)
+.generated/

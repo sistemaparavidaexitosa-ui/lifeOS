@@ -31,6 +31,13 @@ test("En modo habitual no se abre nunca", () => {
   assert.strictEqual(debeAbrirseElCentro({ modo: "habitual", inicioDeVisita: true, ruta: "/" }), false);
 });
 
+test("D-211: con el agente, siempre el Centro aunque el modo sea habitual", () => {
+  assert.strictEqual(debeAbrirseElCentro({ modo: "habitual", inicioDeVisita: true, ruta: "/home", agente: true }), true);
+  // Pero sigue sin tapar un enlace directo ni una visita ya empezada.
+  assert.strictEqual(debeAbrirseElCentro({ modo: "habitual", inicioDeVisita: true, ruta: "/execution", agente: true }), false);
+  assert.strictEqual(debeAbrirseElCentro({ modo: "habitual", inicioDeVisita: false, ruta: "/home", agente: true }), false);
+});
+
 test("Una ruta de Home con barra final o con query sigue siendo Home", () => {
   assert.strictEqual(debeAbrirseElCentro({ modo: "premium", inicioDeVisita: true, ruta: "/home/" }), true);
 });

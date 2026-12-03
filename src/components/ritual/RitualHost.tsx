@@ -8,6 +8,7 @@ import RitualOverlay from "./RitualOverlay";
 import CentroPremium from "./CentroPremium";
 import CentroAgente from "@/components/centro-agente/CentroAgente";
 import { EVENTO_ABRIR_CENTRO, tomarPeticionPendiente } from "./eventos";
+import type { InicioCentro } from "@/lib/centro/inicio";
 
 export interface DatosDelRitual {
   contenido: ContenidoDelRitual;
@@ -37,7 +38,8 @@ export default function RitualHost({
   workspaceId,
   currency,
   locale,
-  agente
+  agente,
+  inicioCentro = null
 }: {
   datos: DatosDelRitual | null;
   /**
@@ -57,6 +59,12 @@ export default function RitualHost({
   locale: string;
   /** AGENTIC_CENTER_RUNTIME (D-194): con esto encendido, el Centro es el agente. */
   agente: boolean;
+  /**
+   * D-211: lo que el Centro necesita, cargado YA en el servidor cuando la
+   * visita empieza en el Centro. Solo vale para el PRIMER Centro que se monta:
+   * al cerrarlo y reabrirlo, los datos de hace un rato ya no son los de ahora.
+   */
+  inicioCentro?: InicioCentro | null;
 }) {
   const [ritual, setRitual] = useState<DatosDelRitual | null>(datos);
   const [modo, setModo] = useState<ModoNavegacion>(navMode);
@@ -70,6 +78,10 @@ export default function RitualHost({
   // botón o con el evento de abrir el centro —que vuelven a montarlo— nunca
   // lo ve en `true` y nunca vuelve a llamar `startRitual`.
   const [matutino, setMatutino] = useState(() => matutinoInicial({ hayArranque: Boolean(datos), agente }));
+  // D-211: el primer Centro reemplaza al esqueleto del primer HTML con los
+  // datos del servidor y SIN animación de entrada (ya estaba ahí). Cualquier
+  // otro se abre con el botón: pide lo suyo y entra animado.
+  const [primerCentro, setPrimerCentro] = useState(() => vistaInicial({ hayArranque: Boolean(datos), abrirCentro, agente }) === "centro");
 
   // Solo engancha: un `null` que llega después no suelta lo que ya se mostró.
   useEffect(() => {
@@ -136,8 +148,16 @@ export default function RitualHost({
     if (agente) {
       return (
         <CentroAgente
-          onCerrar={() => setVista(null)}
-          onIrA={() => setVista(null)}
+          inicial={primerCentro ? inicioCentro : null}
+          entrada={primerCentro ? "fija" : "animada"}
+          onCerrar={() => {
+            setPrimerCentro(false);
+            setVista(null);
+          }}
+          onIrA={() => {
+            setPrimerCentro(false);
+            setVista(null);
+          }}
           workspaceId={workspaceId}
           locale={locale}
           matutino={matutino}
