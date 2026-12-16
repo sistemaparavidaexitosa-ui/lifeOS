@@ -33,7 +33,7 @@ type EstadoGuardado = "guardado" | "pendiente" | "guardando" | "error" | "confli
 
 const ESPERA_MS = 800;
 
-const TIPOS_MENU: TipoBloque[] = ["texto", "titulo", "subtitulo", "lista", "numerada", "tareas", "imagen", "pizarra", "tabla", "grafica", "cita", "aviso", "separador"];
+const TIPOS_MENU: TipoBloque[] = ["texto", "titulo", "subtitulo", "lista", "numerada", "tareas", "imagen", "pizarra", "tabla", "hoja", "grafica", "cita", "aviso", "separador"];
 
 export default function BoardEditor(props: Parameters<typeof Editor>[0] & { urls: Record<string, string> }) {
   const { urls, ...resto } = props;
@@ -546,7 +546,7 @@ function Editor({
         onInsertar={(nuevos) => {
           insertar(nuevos, ia?.despuesDe ?? bloques.at(-1)?.id ?? null, false);
           setIa(null);
-          aviso({ mensaje: nuevos.length === 1 && nuevos[0] ? `${NOMBRE_TIPO[nuevos[0].tipo]} insertado` : `${nuevos.length} bloques insertados` });
+          aviso({ mensaje: nuevos.length === 1 && nuevos[0] ? `Se insertó: ${NOMBRE_TIPO[nuevos[0].tipo]}` : `${nuevos.length} bloques insertados` });
           window.setTimeout(() => {
             document.querySelector(`[data-bloque="${nuevos[0]?.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
           }, 60);
@@ -627,6 +627,7 @@ export function Chispa() {
 
 const SUGERENCIAS: { etiqueta: string; texto: string }[] = [
   { etiqueta: "Tabla", texto: "Una tabla con " },
+  { etiqueta: "Hoja de cálculo", texto: "Una hoja de cálculo con fórmulas para " },
   { etiqueta: "Gráfica", texto: "Una gráfica de " },
   { etiqueta: "Casillas", texto: "Una lista de pendientes para " },
   { etiqueta: "Pasos", texto: "Los pasos para " },

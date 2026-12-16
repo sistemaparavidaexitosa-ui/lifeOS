@@ -8,13 +8,38 @@
  * librería entera por unos KB de más.
  */
 
-export type Celda = string | number | null;
+/** Una celda con fórmula, formato o negritas (las hojas de cálculo, D-217). */
+export interface CeldaRica {
+  /** El valor ya calculado (Excel recalcula al abrir, pero lo muestra mientras). */
+  v: string | number | boolean | null;
+  /** La fórmula tal como la guarda Excel: sin «=», en inglés, con comas. */
+  f?: string;
+  /** Un error ya calculado («#¡DIV/0!»…). */
+  error?: string;
+  b?: boolean;
+  formato?: "numero" | "moneda" | "porcentaje" | "texto";
+}
+
+export type Celda = string | number | null | CeldaRica;
 
 export interface Hoja {
   nombre: string;
   filas: Celda[][];
   /** Índices de las filas que van en negritas (encabezados). */
   negritas?: number[];
+  /** Ancho de cada columna, en caracteres; sin él, según el contenido. */
+  anchos?: number[];
+}
+
+/** Estilo (índice en cellXfs) = negritas + 2 × formato. El 1 sigue siendo «negritas». */
+const FORMATOS_XLSX = [undefined, "numero", "moneda", "porcentaje", "texto"] as const;
+function estiloDe(b: boolean, formato: CeldaRica["formato"]): number {
+  return (b ? 1 : 0) + 2 * Math.max(0, FORMATOS_XLSX.indexOf(formato));
+}
+
+function errorExcel(e: string): string {
+  const k = e.replace(/[¡¿]/g, "");
+  return ({ "#VALOR!": "#VALUE!", "#NOMBRE?": "#NAME?", "#CIRC!": "#REF!", "#ERROR!": "#VALUE!" } as Record<string, string>)[k] ?? k;
 }
 
 // ── zip «stored» ─────────────────────────────────────────────────────────────
@@ -148,10 +173,22 @@ function hojaXml(h: Hoja): string {
     .map((fila, r) => {
       const celdas = fila
         .map((v, c) => {
+          const ref = `${letraColumna(c)}${r + 1}`;
+          if (v !== null && typeof v === "object") {
+            anchos[c] = Math.max(anchos[c] ?? 8, Math.min(60, String(v.v ?? "").length + 2));
+            const n = estiloDe(Boolean(v.b) || negritas.has(r), v.formato);
+            const s = n ? ` s="${n}"` : "";
+            const f = v.f ? `<f>${xml(v.f)}</f>` : "";
+            if (v.error) return `<c r="${ref}"${s} t="e">${f}<v>${xml(errorExcel(v.error))}</v></c>`;
+            if (typeof v.v === "number" && Number.isFinite(v.v)) return `<c r="${ref}"${s}>${f}<v>${v.v}</v></c>`;
+            if (typeof v.v === "boolean") return `<c r="${ref}"${s} t="b">${f}<v>${v.v ? 1 : 0}</v></c>`;
+            if (f) return `<c r="${ref}"${s} t="str">${f}<v>${xml(String(v.v ?? ""))}</v></c>`;
+            if (v.v === null || v.v === "") return "";
+            return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xml(String(v.v))}</t></is></c>`;
+          }
           const largo = v === null ? 0 : String(v).length;
           anchos[c] = Math.max(anchos[c] ?? 8, Math.min(60, largo + 2));
           if (v === null || v === "") return "";
-          const ref = `${letraColumna(c)}${r + 1}`;
           const s = negritas.has(r) ? ' s="1"' : "";
           if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"${s}><v>${v}</v></c>`;
           return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xml(String(v))}</t></is></c>`;
@@ -160,11 +197,21 @@ function hojaXml(h: Hoja): string {
       return `<row r="${r + 1}">${celdas}</row>`;
     })
     .join("");
+  if (h.anchos) h.anchos.forEach((w, i) => (anchos[i] = Math.max(4, Math.min(80, w))));
   const cols = anchos.length
     ? `<cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`
     : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${filas}</sheetData></worksheet>`;
 }
+
+/** 0 General, 4 «#,##0.00», 164 moneda, 10 «0.00%», 49 texto; cada uno sin y con negritas. */
+const CELL_XFS = `<cellXfs count="10">${[0, 4, 164, 10, 49]
+  .map((fmt) =>
+    [0, 1]
+      .map((font) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="0" borderId="0" xfId="0"${fmt ? ' applyNumberFormat="1"' : ""}${font ? ' applyFont="1"' : ""}/>`)
+      .join("")
+  )
+  .join("")}</cellXfs>`;
 
 export function crearXlsx(hojasEntrada: Hoja[]): Uint8Array {
   const hojas = hojasEntrada.length ? hojasEntrada : [{ nombre: "Hoja", filas: [] }];
@@ -188,7 +235,7 @@ export function crearXlsx(hojasEntrada: Hoja[]): Uint8Array {
       "xl/workbook.xml",
       `${cabecera}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${nombres
         .map((n, i) => `<sheet name="${xml(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
-        .join("")}</sheets></workbook>`
+        .join("")}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`
     ),
     archivo(
       "xl/_rels/workbook.xml.rels",
@@ -198,7 +245,7 @@ export function crearXlsx(hojasEntrada: Hoja[]): Uint8Array {
     ),
     archivo(
       "xl/styles.xml",
-      `${cabecera}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
+      `${cabecera}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${CELL_XFS}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
     ),
     ...hojas.map((h, i) => archivo(`xl/worksheets/sheet${i + 1}.xml`, hojaXml(h)))
   ]);

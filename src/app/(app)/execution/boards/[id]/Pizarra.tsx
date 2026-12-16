@@ -207,6 +207,9 @@ export default function Pizarra({
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      // Solo si el foco está en esta pizarra o en ningún sitio: Supr en una
+      // hoja de cálculo no debe borrar la caja que quedó elegida aquí.
+      if (t && t !== document.body && !t.closest(".pz")) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         quitarSeleccion();
