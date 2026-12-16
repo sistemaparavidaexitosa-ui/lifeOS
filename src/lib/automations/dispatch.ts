@@ -182,6 +182,12 @@ async function ejecutar(
       if (error) return { ok: false, detail: error.message };
 
       await supabase.from("task_history").insert({ task_id: event.taskId, from_state: task.status, to_state: destino });
+      // D-218: la principal arranca con su subtarea. Import diferido: estado-tarea
+      // importa este módulo.
+      if (task.parent_task_id) {
+        const { arrancarPadre } = await import("@/lib/data/estado-tarea");
+        await arrancarPadre(supabase, userId, task.parent_task_id, destino);
+      }
       return { ok: true, detail: `Movida a ${destino}.` };
     }
   }

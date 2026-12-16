@@ -145,7 +145,8 @@ test("camino de estados más corto", () => {
   assert.deepEqual(caminoA("Pending", "Completed"), ["InProgress", "Completed"]);
   assert.deepEqual(caminoA("InProgress", "Completed"), ["Completed"]);
   assert.deepEqual(caminoA("Completed", "Completed"), []);
-  assert.equal(caminoA("Completed", "Pending"), null);
+  assert.deepEqual(caminoA("Completed", "Pending"), ["Pending"], "D-218: lo hecho se reabre");
+  assert.deepEqual(caminoA("Cancelled", "Completed"), ["Pending", "InProgress", "Completed"]);
 });
 
 test("agrupar por fecha deja lo cerrado en «hechas», plegado", () => {
@@ -209,4 +210,19 @@ test("preferencias: ida y vuelta, y basura → valores por defecto", () => {
   });
   const muchos = Array.from({ length: 100 }, (_, i) => `id-${i}`);
   assert.equal(leerPreferencias(escribirPreferencias({ ...p, plegados: muchos })).plegados.length, 60);
+});
+
+import { pasosParaArrancarPadre } from "../../src/lib/domain/execution/avance.ts";
+
+test("D-218: la principal arranca cuando arranca una subtarea, y se reabre si una se reabre", () => {
+  assert.deepEqual(pasosParaArrancarPadre("InProgress", "Pending"), ["InProgress"]);
+  assert.deepEqual(pasosParaArrancarPadre("Completed", "Pending"), ["InProgress"], "una subtarea terminada también es trabajo empezado");
+  assert.deepEqual(pasosParaArrancarPadre("InProgress", "Rescheduled"), ["Pending", "InProgress"]);
+  assert.deepEqual(pasosParaArrancarPadre("InProgress", "Completed"), ["InProgress"], "una subtarea reabierta reabre la principal");
+  assert.deepEqual(pasosParaArrancarPadre("Completed", "Completed"), []);
+  assert.deepEqual(pasosParaArrancarPadre("InProgress", "InProgress"), []);
+  assert.deepEqual(pasosParaArrancarPadre("InProgress", "Blocked"), [], "lo bloqueado lo decide la persona");
+  assert.deepEqual(pasosParaArrancarPadre("InProgress", "Cancelled"), []);
+  assert.deepEqual(pasosParaArrancarPadre("Pending", "Pending"), []);
+  assert.deepEqual(pasosParaArrancarPadre("Blocked", "Pending"), []);
 });

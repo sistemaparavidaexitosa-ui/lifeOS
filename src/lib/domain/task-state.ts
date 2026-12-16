@@ -4,13 +4,18 @@
 
 import type { TaskLike, TaskStatus, EffectiveTaskStatus } from "./types.ts";
 
+// D-218: los estados tienen vuelta atrás. Lo hecho se puede reabrir
+// (Trabajando o Sin empezar), lo cancelado vuelve a la fila y lo empezado
+// puede regresar a «Sin empezar». Lo que sigue sin poder hacerse es SALTAR
+// hacia delante: de «Sin empezar» a «Hecho» se pasa por «Trabajando».
+// El orden de cada lista es el del menú: primero avanzar, luego volver.
 export const TASK_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   Pending: ["InProgress", "Rescheduled", "Cancelled"],
-  InProgress: ["Blocked", "Completed", "Rescheduled"],
-  Blocked: ["InProgress", "Cancelled"],
+  InProgress: ["Completed", "Blocked", "Rescheduled", "Pending"],
+  Blocked: ["InProgress", "Cancelled", "Pending"],
   Rescheduled: ["Pending"],
-  Completed: [],
-  Cancelled: []
+  Completed: ["InProgress", "Pending"],
+  Cancelled: ["Pending"]
 };
 
 export function canTransition(from: TaskStatus, to: TaskStatus): boolean {

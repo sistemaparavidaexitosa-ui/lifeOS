@@ -1003,3 +1003,9 @@ body.pz-completa-abierta .xr-avisos { z-index: 76; }
 .bd-impresion .hc-tabla { font-size: 12px; }
 .bd-impresion .hc-tabla td { white-space: normal; height: auto; line-height: 1.35; padding: 5px 8px; min-width: 0 !important; }
 @media print { .bd-impresion .hc-tabla tr { break-inside: avoid; } }
+
+/* Gráficas que leen de la hoja (D-218). */
+.hc-graficas { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+.hc-grafica { margin: 0; }
+.hc-grafica-rango { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hc-quitar { color: var(--danger, #e5484d); }

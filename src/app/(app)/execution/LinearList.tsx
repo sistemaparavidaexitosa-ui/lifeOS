@@ -69,6 +69,9 @@ const TITULO_SECCION: Record<ClaveSeccion, string> = {
 
 const ESTADOS = new Set<string>(Object.keys(STATUS_META));
 
+/** Qué tan avanzada está una tarea: para separar en el menú lo que va hacia atrás. */
+const AVANCE: Record<TaskStatus, number> = { Pending: 0, Rescheduled: 0, InProgress: 1, Blocked: 1, Completed: 2, Cancelled: 2 };
+
 interface Avance {
   hechas: number;
   total: number;
@@ -530,6 +533,8 @@ function Fila({
       data-recien={retenida || undefined}
       data-contexto={contexto !== null || undefined}
       data-nivel={nivel}
+      data-principal={!t.parentTaskId || undefined}
+      data-resumen={plegable || (avance && avance.total > 0) ? "" : undefined}
       data-tarea={t.id}
       data-nueva={nueva || undefined}
       style={{ "--i": Math.min(indice, 12), "--nivel": nivel } as React.CSSProperties}
@@ -684,21 +689,32 @@ export function BotonEstado({ t, api, recien }: { t: BoardTask; api: BoardApi; r
       {menu.open && (
         <MenuSurface anchor={menu.anchor} onClose={menu.close} label="Cambiar estado" align="start">
           <div className="xr-menu">
-            {permitidos.map((to) => (
-              <button
-                key={to}
-                type="button"
-                role="menuitem"
-                className="xr-menu-item"
-                onClick={() => {
-                  menu.close();
-                  api.cambiarEstado(t.id, to);
-                }}
-              >
-                <IconoEstado estado={to} size={16} />
-                {STATUS_META[to].label}
-              </button>
-            ))}
+            {permitidos.map((to, i) => {
+              // D-218: lo que va hacia atrás (reabrir, volver a la fila) se separa.
+              const atras = AVANCE[to] < AVANCE[t.status];
+              const primeraAtras = atras && !permitidos.slice(0, i).some((x) => AVANCE[x] < AVANCE[t.status]);
+              return (
+                <div key={to} style={{ display: "contents" }}>
+                  {primeraAtras && (
+                    <div className="xr-menu-etiqueta" role="presentation">
+                      {t.status === "Completed" ? "Reabrir" : "Regresar a"}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="xr-menu-item"
+                    onClick={() => {
+                      menu.close();
+                      api.cambiarEstado(t.id, to);
+                    }}
+                  >
+                    <IconoEstado estado={to} size={16} />
+                    {STATUS_META[to].label}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </MenuSurface>
       )}

@@ -27,7 +27,8 @@ const ESPERA_TACTIL = 420;
 const ESPERA_RATON = 260;
 /** Píxeles a los lados por nivel. Más que la sangría (22): con el pulgar hace falta margen. */
 const PASO_NIVEL = 30;
-const SANGRIA = 22;
+/** La sangría de cada nivel en la Lista (execution.css, `--xr-sangria`). */
+const SANGRIA = 24;
 const BORDE_AUTODESPLAZAR = 90;
 
 interface FilaMedida extends FilaVisible {
@@ -51,8 +52,20 @@ interface Gesto {
   fantasma: HTMLElement | null;
   indicador: HTMLElement | null;
   baseContenedor: number;
+  /** Lo que de verdad se desplaza. En la app es <body>, no la ventana: medir con
+   *  `window.scrollY` (siempre 0) dejaba la línea lejos en cuanto la página se movía. */
+  desplazador: HTMLElement;
   destino: { prev: FilaVisible | null; nivel: number } | null;
   cuadro: number;
+}
+
+/** El primer antepasado que se desplaza; si ninguno, el documento. */
+function desplazadorDe(el: HTMLElement): HTMLElement {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const s = getComputedStyle(n);
+    if (/(auto|scroll|overlay)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 1) return n;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
 }
 
 export function useArrastre({
@@ -101,6 +114,7 @@ export function useArrastre({
       window.removeEventListener("pointermove", alMover);
       window.removeEventListener("pointerup", alLevantar);
       window.removeEventListener("pointercancel", alCancelar);
+      document.removeEventListener("scroll", alDesplazar, true);
       if (!g) return;
       window.clearTimeout(g.temporizador);
       cancelAnimationFrame(g.cuadro);
@@ -125,7 +139,8 @@ export function useArrastre({
       navigator.vibrate?.(12);
 
       g.rama = fila.closest<HTMLElement>("li.xr-nodo");
-      const scroll = window.scrollY;
+      g.desplazador = desplazadorDe(caja);
+      const scroll = g.desplazador.scrollTop;
       g.filas = [...caja.querySelectorAll<HTMLElement>(".xr-fila[data-tarea]")]
         .filter((el) => !g.rama?.contains(el))
         .map((el) => {
@@ -164,8 +179,14 @@ export function useArrastre({
       // Lo que la selección de texto o el menú del sistema hayan empezado.
       window.getSelection()?.removeAllRanges();
 
+      // Si la página se mueve (rueda, inercia, desplazamiento automático), la línea la sigue.
+      document.addEventListener("scroll", alDesplazar, { capture: true, passive: true });
       mover();
       autodesplazar();
+    }
+
+    function alDesplazar() {
+      if (gesto.current?.activo) mover();
     }
 
     function mover() {
@@ -173,7 +194,8 @@ export function useArrastre({
       if (!g?.activo) return;
       if (g.fantasma) g.fantasma.style.transform = `translate3d(${(g.x - g.x0) * 0.35}px, ${g.y - g.y0}px, 0) scale(1.02)`;
 
-      const y = g.y + window.scrollY;
+      const scroll = g.desplazador.scrollTop;
+      const y = g.y + scroll;
       let hueco = 0;
       while (hueco < g.filas.length && (g.filas[hueco]!.top + g.filas[hueco]!.bottom) / 2 < y) hueco++;
       const prev = g.filas[hueco - 1] ?? null;
@@ -183,9 +205,14 @@ export function useArrastre({
       g.destino = { prev: prev ? { id: prev.id, nivel: prev.nivel } : null, nivel };
 
       if (g.indicador) {
-        const linea = prev ? prev.bottom : next ? next.top : g.baseContenedor;
-        g.indicador.style.transform = `translate3d(0, ${linea - window.scrollY - 1}px, 0)`;
-        g.indicador.style.paddingLeft = `${14 + nivel * SANGRIA}px`;
+        // La línea va donde caerá de verdad: pegada a la fila de abajo si queda
+        // a su nivel (hermana de ella), o pegada a la de arriba si se mete en su
+        // rama. Entre las dos puede haber «Añadir subtarea» o «2 hechas», y con
+        // una sola regla la línea quedaba lejos del dedo.
+        const conLaDeAbajo = next && (!prev || nivel <= next.nivel);
+        const linea = conLaDeAbajo ? next.top : prev ? prev.bottom : g.baseContenedor;
+        g.indicador.style.transform = `translate3d(0, ${linea - scroll - 1}px, 0)`;
+        g.indicador.style.paddingLeft = `${26 + nivel * SANGRIA}px`;
         g.indicador.dataset.nivel = String(nivel);
       }
     }
@@ -198,7 +225,7 @@ export function useArrastre({
       if (g.y < BORDE_AUTODESPLAZAR) v = -Math.ceil((BORDE_AUTODESPLAZAR - g.y) / 6);
       else if (g.y > abajo) v = Math.ceil((g.y - abajo) / 6);
       if (v) {
-        window.scrollBy(0, v);
+        g.desplazador.scrollBy(0, v);
         mover();
       }
       g.cuadro = requestAnimationFrame(autodesplazar);
@@ -262,6 +289,7 @@ export function useArrastre({
         fantasma: null,
         indicador: null,
         baseContenedor: 0,
+        desplazador: document.documentElement,
         destino: null,
         cuadro: 0
       };

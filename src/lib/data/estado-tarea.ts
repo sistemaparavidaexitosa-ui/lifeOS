@@ -2,6 +2,7 @@ import "server-only";
 import { recordActivity } from "@/lib/data/activity";
 import { dispatchAutomations } from "@/lib/automations/dispatch";
 import { evaluateTransition } from "@/lib/domain/task-state.ts";
+import { pasosParaArrancarPadre } from "@/lib/domain/execution/avance.ts";
 import type { TaskStatus } from "@/lib/domain/types.ts";
 import { describeDbError } from "@/lib/supabase/errors";
 import type { createClient } from "@/lib/supabase/server";
@@ -17,7 +18,7 @@ const PASOS_MAXIMOS = 4;
 const ESTADOS = Object.keys(STATUS_META);
 
 /** Un paso validado por la máquina de estados, con su historia, auditoría y automatizaciones. */
-export async function aplicarPaso(supabase: Supabase, userId: string, taskId: string, to: TaskStatus) {
+export async function aplicarPaso(supabase: Supabase, userId: string, taskId: string, to: TaskStatus, profundidad = 0) {
   const { data: task, error: taskErr } = await supabase.from("tasks").select("*").eq("id", taskId).single();
   if (taskErr || !task) throw new Error("Tarea no encontrada");
 
@@ -49,6 +50,28 @@ export async function aplicarPaso(supabase: Supabase, userId: string, taskId: st
   // Al FINAL, y nunca lanza: el cambio de estado ya ocurrió y una regla rota no
   // puede deshacerlo ni presentarlo como un fallo.
   await dispatchAutomations({ type: "task.status_changed", taskId, projectId: task.project_id, toStatus: to });
+
+  if (task.parent_task_id) await arrancarPadre(supabase, userId, task.parent_task_id, to, profundidad);
+}
+
+/**
+ * D-218: la tarea principal depende de sus subtareas. Si una subtarea empieza
+ * (o se termina), la principal arranca sola; si una se reabre, la principal
+ * hecha vuelve a «Trabajando». Sube por la cadena (cada paso del padre vuelve
+ * a pasar por aquí). Nunca lanza: la subtarea ya cambió y eso no se deshace
+ * porque el padre no pueda moverse.
+ */
+export async function arrancarPadre(supabase: Supabase, userId: string, padreId: string, estadoHija: TaskStatus, profundidad = 0) {
+  if (profundidad >= 6) return;
+  try {
+    const { data: padre } = await supabase.from("tasks").select("id, status").eq("id", padreId).single();
+    if (!padre) return;
+    for (const paso of pasosParaArrancarPadre(estadoHija, padre.status as TaskStatus)) {
+      await aplicarPaso(supabase, userId, padre.id, paso, profundidad + 1);
+    }
+  } catch {
+    /* sin permiso o en conflicto: la principal se queda como estaba */
+  }
 }
 
 /**
