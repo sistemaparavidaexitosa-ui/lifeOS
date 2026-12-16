@@ -18,7 +18,36 @@ export type Bloque =
   | { id: string; tipo: "tareas"; items: { texto: string; hecho: boolean }[] }
   | { id: string; tipo: "separador" }
   | { id: string; tipo: "tabla"; titulo: string; columnas: string[]; filas: string[][] }
-  | { id: string; tipo: "grafica"; titulo: string; forma: FormaGrafica; columnas: string[]; filas: string[][] };
+  | { id: string; tipo: "grafica"; titulo: string; forma: FormaGrafica; columnas: string[]; filas: string[][] }
+  /** Una foto subida (bucket `board-images`). `ancho` en % de la página; `proporcion` = ancho/alto. */
+  | { id: string; tipo: "imagen"; ruta: string; ancho: number; proporcion: number; pie: string }
+  /** Un lienzo libre (D-216): cajas, notas, textos e imágenes unidos por flechas. */
+  | { id: string; tipo: "pizarra"; titulo: string; alto: number; elementos: Elemento[]; flechas: Flecha[] };
+
+export type FormaElemento = "caja" | "redonda" | "elipse" | "rombo" | "nota" | "texto" | "imagen";
+export type ColorElemento = "neutro" | "amarillo" | "verde" | "azul" | "rosa" | "morado" | "naranja";
+
+/** Algo puesto en una pizarra. Coordenadas lógicas: la pizarra mide ANCHO_PIZARRA de ancho. */
+export interface Elemento {
+  id: string;
+  forma: FormaElemento;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  texto: string;
+  color: ColorElemento;
+  /** Solo `imagen`. */
+  ruta?: string;
+}
+
+export interface Flecha {
+  id: string;
+  de: string;
+  a: string;
+  punta: "fin" | "ambas" | "ninguna";
+  texto: string;
+}
 
 export type TipoBloque = Bloque["tipo"];
 
@@ -29,8 +58,15 @@ export const LIMITES = {
   columnas: 30,
   filas: 500,
   celda: 2_000,
-  titulo: 200
+  titulo: 200,
+  elementos: 200,
+  flechas: 300
 } as const;
+
+export const ANCHO_PIZARRA = 1000;
+export const ALTO_PIZARRA = { min: 200, max: 2400, inicial: 520 } as const;
+export const FORMAS_ELEMENTO: readonly FormaElemento[] = ["caja", "redonda", "elipse", "rombo", "nota", "texto", "imagen"];
+export const COLORES_ELEMENTO: readonly ColorElemento[] = ["neutro", "amarillo", "verde", "azul", "rosa", "morado", "naranja"];
 
 const TIPOS_TEXTO: readonly TipoTexto[] = ["texto", "titulo", "subtitulo", "cita", "aviso"];
 const FORMAS: readonly FormaGrafica[] = ["barras", "lineas", "area", "pastel"];
@@ -46,7 +82,9 @@ export const NOMBRE_TIPO: Record<TipoBloque, string> = {
   tareas: "Casillas",
   separador: "Separador",
   tabla: "Tabla",
-  grafica: "Gráfica"
+  grafica: "Gráfica",
+  imagen: "Imagen",
+  pizarra: "Pizarra"
 };
 
 export const NOMBRE_FORMA: Record<FormaGrafica, string> = {
@@ -67,8 +105,13 @@ export function nuevoId(): string {
 }
 
 /** Un bloque recién insertado, listo para escribir. */
-export function bloqueVacio(tipo: TipoBloque, id: string = nuevoId()): Bloque {
+/** Los tipos que nacen vacíos (una imagen nace de una foto subida, no de aquí). */
+export type TipoCreable = Exclude<TipoBloque, "imagen">;
+
+export function bloqueVacio(tipo: TipoCreable, id: string = nuevoId()): Bloque {
   switch (tipo) {
+    case "pizarra":
+      return { id, tipo, titulo: "", alto: ALTO_PIZARRA.inicial, elementos: [], flechas: [] };
     case "lista":
     case "numerada":
       return { id, tipo, items: [""] };
@@ -125,6 +168,7 @@ function rejilla(columnasRaw: unknown, filasRaw: unknown): { columnas: string[];
  */
 export function sanearBloques(raw: unknown, crearId: () => string = nuevoId): Bloque[] {
   if (!Array.isArray(raw)) return [];
+  crearIdGlobal = crearId;
   const vistos = new Set<string>();
   const out: Bloque[] = [];
   for (const item of raw.slice(0, LIMITES.bloques)) {
@@ -165,7 +209,11 @@ const ALIAS: Record<string, TipoBloque> = {
   divider: "separador",
   table: "tabla",
   chart: "grafica",
-  gráfica: "grafica"
+  gráfica: "grafica",
+  image: "imagen",
+  whiteboard: "pizarra",
+  diagrama: "pizarra",
+  diagram: "pizarra"
 };
 
 function normalizarTipo(v: unknown): TipoBloque | null {
@@ -212,8 +260,165 @@ function sanearUno(id: string, tipo: TipoBloque, o: Record<string, unknown>): Bl
         filas: filas.map((f) => (f.length < cols.length ? [...f, ""] : f))
       };
     }
+    case "imagen": {
+      const ruta = rutaValida(o.ruta);
+      if (!ruta) return null;
+      return {
+        id,
+        tipo,
+        ruta,
+        ancho: limitar(numeroCrudo(o.ancho) ?? 100, 15, 100),
+        proporcion: limitar(numeroCrudo(o.proporcion) ?? 1.5, 0.1, 10),
+        pie: cadena(o.pie, LIMITES.titulo)
+      };
+    }
+    case "pizarra":
+      return sanearPizarra(id, o, crearIdGlobal);
   }
   return null;
+}
+
+// ── Pizarra ──────────────────────────────────────────────────────────────────
+
+/** `{board_id}/{archivo}`: lo único que puede ser la ruta de una imagen. */
+const RUTA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9._-]{1,120}$/i;
+function rutaValida(v: unknown): string | null {
+  return typeof v === "string" && RUTA.test(v) && !v.includes("..") ? v : null;
+}
+
+function numeroCrudo(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+export function limitar(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
+}
+
+let crearIdGlobal: () => string = nuevoId;
+
+const TAM_INICIAL: Record<FormaElemento, { w: number; h: number }> = {
+  caja: { w: 200, h: 90 },
+  redonda: { w: 200, h: 90 },
+  elipse: { w: 200, h: 110 },
+  rombo: { w: 200, h: 130 },
+  nota: { w: 180, h: 160 },
+  texto: { w: 240, h: 50 },
+  imagen: { w: 260, h: 180 }
+};
+
+export function elementoNuevo(forma: FormaElemento, x: number, y: number, id: string = nuevoId()): Elemento {
+  const t = TAM_INICIAL[forma];
+  return { id, forma, x, y, w: t.w, h: t.h, texto: "", color: forma === "nota" ? "amarillo" : "neutro" };
+}
+
+function sanearPizarra(id: string, o: Record<string, unknown>, crearId: () => string): Bloque {
+  const vistos = new Set<string>();
+  const crudos = Array.isArray(o.elementos) ? o.elementos.slice(0, LIMITES.elementos) : [];
+  const elementos: Elemento[] = [];
+  const sinSitio: Elemento[] = [];
+  // La IA puede nombrar los elementos con ids propios ("1", "inicio"): se
+  // conservan si son únicos, para que sus flechas sigan apuntando bien.
+  for (const c of crudos) {
+    if (!c || typeof c !== "object") continue;
+    const e = c as Record<string, unknown>;
+    const forma = (FORMAS_ELEMENTO as readonly string[]).includes(String(e.forma)) ? (e.forma as FormaElemento) : "caja";
+    let ruta: string | undefined;
+    if (forma === "imagen") {
+      const r = rutaValida(e.ruta);
+      if (!r) continue;
+      ruta = r;
+    }
+    let eid = typeof e.id === "string" && e.id.length > 0 && e.id.length <= 64 ? e.id : typeof e.id === "number" ? String(e.id) : "";
+    if (!eid || vistos.has(eid)) eid = crearId();
+    vistos.add(eid);
+    const t = TAM_INICIAL[forma];
+    const w = limitar(numeroCrudo(e.w) ?? t.w, 40, ANCHO_PIZARRA);
+    const h = limitar(numeroCrudo(e.h) ?? t.h, 30, ALTO_PIZARRA.max);
+    const x = numeroCrudo(e.x);
+    const y = numeroCrudo(e.y);
+    const color = (COLORES_ELEMENTO as readonly string[]).includes(String(e.color)) ? (e.color as ColorElemento) : forma === "nota" ? "amarillo" : "neutro";
+    const el: Elemento = {
+      id: eid,
+      forma,
+      x: x === null ? 0 : limitar(x, 0, ANCHO_PIZARRA - w),
+      y: y === null ? 0 : limitar(y, 0, ALTO_PIZARRA.max - h),
+      w,
+      h,
+      texto: cadena(e.texto ?? e.text, 1000),
+      color,
+      ...(ruta ? { ruta } : {})
+    };
+    elementos.push(el);
+    if (x === null || y === null) sinSitio.push(el);
+  }
+  acomodar(sinSitio, elementos);
+
+  const ids = new Set(elementos.map((e) => e.id));
+  const flechasCrudas = Array.isArray(o.flechas) ? o.flechas.slice(0, LIMITES.flechas) : [];
+  const flechas: Flecha[] = [];
+  const pares = new Set<string>();
+  const idsFlecha = new Set<string>();
+  for (const c of flechasCrudas) {
+    if (!c || typeof c !== "object") continue;
+    const f = c as Record<string, unknown>;
+    const de = String(f.de ?? f.from ?? "");
+    const a = String(f.a ?? f.to ?? "");
+    if (!ids.has(de) || !ids.has(a) || de === a || pares.has(`${de}>${a}`)) continue;
+    pares.add(`${de}>${a}`);
+    let fid = typeof f.id === "string" && f.id && f.id.length <= 64 ? f.id : "";
+    if (!fid || idsFlecha.has(fid)) fid = crearId();
+    idsFlecha.add(fid);
+    const punta = f.punta === "ambas" || f.punta === "ninguna" ? f.punta : "fin";
+    flechas.push({ id: fid, de, a, punta, texto: cadena(f.texto, 80).replace(/\n/g, " ") });
+  }
+
+  const fondo = elementos.reduce((m, e) => Math.max(m, e.y + e.h), 0);
+  const alto = limitar(Math.max(numeroCrudo(o.alto) ?? ALTO_PIZARRA.inicial, fondo + 40), ALTO_PIZARRA.min, ALTO_PIZARRA.max);
+  return { id, tipo: "pizarra", titulo: cadena(o.titulo ?? o.title, LIMITES.titulo), alto, elementos, flechas };
+}
+
+/**
+ * Da sitio a los elementos que llegaron sin coordenadas (la IA a veces no
+ * las pone): en rejilla de 3 por fila, debajo de lo que ya tiene sitio.
+ */
+function acomodar(sinSitio: Elemento[], todos: Elemento[]) {
+  if (!sinSitio.length) return;
+  const conSitio = todos.filter((e) => !sinSitio.includes(e));
+  let y0 = conSitio.reduce((m, e) => Math.max(m, e.y + e.h), 0) + (conSitio.length ? 60 : 40);
+  const columnas = 3;
+  const paso = ANCHO_PIZARRA / columnas;
+  sinSitio.forEach((e, i) => {
+    const col = i % columnas;
+    if (i > 0 && col === 0) y0 += 200;
+    e.x = Math.round(col * paso + (paso - e.w) / 2);
+    e.y = Math.round(y0);
+  });
+}
+
+/** El punto del borde de `e` en la dirección de (hx, hy), mirando desde su centro. */
+export function puntoDeBorde(e: Elemento, hx: number, hy: number): { x: number; y: number } {
+  const cx = e.x + e.w / 2;
+  const cy = e.y + e.h / 2;
+  const dx = hx - cx;
+  const dy = hy - cy;
+  if (dx === 0 && dy === 0) return { x: cx, y: cy };
+  const rx = e.w / 2;
+  const ry = e.h / 2;
+  let t: number;
+  if (e.forma === "elipse") t = 1 / Math.sqrt((dx / rx) ** 2 + (dy / ry) ** 2);
+  else if (e.forma === "rombo") t = 1 / (Math.abs(dx) / rx + Math.abs(dy) / ry);
+  else t = Math.min(dx ? rx / Math.abs(dx) : Infinity, dy ? ry / Math.abs(dy) : Infinity);
+  return { x: cx + dx * t, y: cy + dy * t };
+}
+
+/** Los extremos de una flecha entre dos elementos: de borde a borde. */
+export function extremosDeFlecha(de: Elemento, a: Elemento): { x1: number; y1: number; x2: number; y2: number } {
+  const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  const cd = { x: de.x + de.w / 2, y: de.y + de.h / 2 };
+  const p1 = puntoDeBorde(de, ca.x, ca.y);
+  const p2 = puntoDeBorde(a, cd.x, cd.y);
+  return { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
 }
 
 // ── Números y gráficas ───────────────────────────────────────────────────────
@@ -276,6 +481,16 @@ export function textoPlanoDeBloque(b: Bloque): string {
       return b.items.map((i) => `[${i.hecho ? "x" : " "}] ${i.texto}`).join("\n");
     case "separador":
       return "---";
+    case "imagen":
+      return b.pie.trim() ? `[Imagen: ${b.pie.trim()}]` : "[Imagen]";
+    case "pizarra": {
+      const nombre = new Map(b.elementos.map((e) => [e.id, e.texto.trim() || (e.forma === "imagen" ? "imagen" : "…")]));
+      return [
+        `[Pizarra${b.titulo.trim() ? `: ${b.titulo.trim()}` : ""}]`,
+        ...b.elementos.filter((e) => e.texto.trim()).map((e) => `- ${e.texto.trim().replace(/\n/g, " ")}`),
+        ...b.flechas.map((f) => `${nombre.get(f.de)} ${f.punta === "ambas" ? "↔" : f.punta === "ninguna" ? "—" : "→"} ${nombre.get(f.a)}${f.texto ? ` (${f.texto})` : ""}`)
+      ].join("\n");
+    }
     case "tabla":
     case "grafica":
       return [b.titulo, b.columnas.join(" | "), ...b.filas.map((f) => f.join(" | "))].filter(Boolean).join("\n");

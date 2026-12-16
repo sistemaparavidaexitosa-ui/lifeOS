@@ -82,7 +82,9 @@ export async function middleware(request: NextRequest) {
     // /api/development/book-cover, así que `'self'` alcanza y esta línea deja
     // de depender de dónde guarde Open Library sus archivos.
     // Se sigue guardando la URL, no el archivo (D-002).
-    `img-src 'self' data: blob:`,
+    // D-216: las fotos de los boards viven en un bucket PRIVADO de nuestro
+    // propio Supabase y se ven con URL firmada. Solo ese host, ningún tercero.
+    `img-src 'self' data: blob: ${supabaseHost}`,
     `font-src 'self' data:`,
     // F5 (ampliación, notificaciones push): `worker-src` y `manifest-src` NO
     // son opcionales aquí. `script-src` lleva `'strict-dynamic'`, que ANULA el

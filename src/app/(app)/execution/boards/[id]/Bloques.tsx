@@ -14,10 +14,13 @@ import {
   type Bloque,
   type FormaGrafica,
   type TipoBloque,
+  type TipoCreable,
   type TipoTexto,
   NOMBRE_FORMA
 } from "@/lib/domain/execution/board-bloques.ts";
 import Grafica from "./Grafica";
+import Pizarra from "./Pizarra";
+import { useUrlImagen } from "./imagenes";
 
 export interface Foco {
   id: string;
@@ -88,7 +91,7 @@ function AreaAuto(props: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { v
   return <textarea ref={ref} rows={1} value={valor} {...resto} />;
 }
 
-const ATAJOS: { patron: RegExp; tipo: TipoBloque }[] = [
+const ATAJOS: { patron: RegExp; tipo: TipoCreable }[] = [
   { patron: /^#\s$/, tipo: "titulo" },
   { patron: /^##\s$/, tipo: "subtitulo" },
   { patron: /^[-*•]\s$/, tipo: "lista" },
@@ -118,6 +121,10 @@ export function BloqueVista(p: PropsBloque) {
         <TablaBloque {...p} bloque={b} />
       ) : b.tipo === "grafica" ? (
         <GraficaBloque {...p} bloque={b} />
+      ) : b.tipo === "imagen" ? (
+        <ImagenBloque {...p} bloque={b} />
+      ) : b.tipo === "pizarra" ? (
+        <Pizarra bloque={b} editable={p.editable} onCambio={p.onCambio} />
       ) : b.tipo === "lista" || b.tipo === "numerada" || b.tipo === "tareas" ? (
         <ListaBloque {...p} bloque={b} />
       ) : (
@@ -560,6 +567,84 @@ function GraficaBloque({ bloque: b, editable, onCambio }: PropsBloque & { bloque
   );
 }
 
+// ── Imagen ───────────────────────────────────────────────────────────────────
+
+/**
+ * Una foto en la página. El tamaño se ajusta arrastrando la esquina (o con
+ * los atajos 25/50/75/100 %): el ancho es un % de la página, así que se ve
+ * igual de grande en el teléfono, en la PC y en el PDF.
+ */
+function ImagenBloque({ bloque: b, editable, onCambio }: PropsBloque & { bloque: Extract<Bloque, { tipo: "imagen" }> }) {
+  const url = useUrlImagen(b.ruta);
+  const caja = useRef<HTMLDivElement>(null);
+  const [ancho, setAncho] = useState<number | null>(null);
+  const gesto = useRef<{ x0: number; ancho0: number; total: number; lado: 1 | -1 } | null>(null);
+  const visible = ancho ?? b.ancho;
+
+  const empezar = (lado: 1 | -1) => (e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const total = caja.current?.clientWidth ?? 1;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    gesto.current = { x0: e.clientX, ancho0: b.ancho, total, lado };
+  };
+  const mover = (e: React.PointerEvent) => {
+    const g = gesto.current;
+    if (!g) return;
+    // La imagen va centrada: cada lado crece la mitad de lo que se arrastra.
+    const delta = ((e.clientX - g.x0) * 2 * g.lado * 100) / g.total;
+    setAncho(Math.round(Math.min(100, Math.max(15, g.ancho0 + delta))));
+  };
+  const soltar = () => {
+    if (!gesto.current) return;
+    gesto.current = null;
+    if (ancho !== null && ancho !== b.ancho) onCambio({ ...b, ancho });
+    setAncho(null);
+  };
+
+  return (
+    <figure className="bd-imagen" ref={caja}>
+      <div className="bd-imagen-marco" style={{ width: `${visible}%` }} data-arrastrando={ancho !== null || undefined}>
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element -- URL firmada de un bucket privado: next/image no la puede optimizar
+          <img src={url} alt={b.pie || "Imagen"} style={{ aspectRatio: String(b.proporcion) }} draggable={false} />
+        ) : (
+          <span className="bd-imagen-cargando" style={{ aspectRatio: String(b.proporcion) }} aria-label="Cargando imagen" />
+        )}
+        {editable && (
+          <>
+            <span className="bd-imagen-tirador bd-no-imprimir" data-lado="izq" onPointerDown={empezar(-1)} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar} aria-hidden />
+            <span className="bd-imagen-tirador bd-no-imprimir" data-lado="der" onPointerDown={empezar(1)} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar} aria-hidden />
+            {ancho !== null && <span className="bd-imagen-medida">{ancho} %</span>}
+          </>
+        )}
+      </div>
+      {editable && (
+        <div className="bd-imagen-tamanos bd-no-imprimir" role="radiogroup" aria-label="Tamaño de la imagen">
+          {[25, 50, 75, 100].map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={b.ancho === n} className="bd-segmento" onClick={() => onCambio({ ...b, ancho: n })}>
+              {n} %
+            </button>
+          ))}
+        </div>
+      )}
+      {editable ? (
+        <input
+          data-campo=""
+          className="bd-imagen-pie"
+          value={b.pie}
+          maxLength={200}
+          placeholder="Pie de foto (opcional)"
+          aria-label="Pie de foto"
+          onChange={(e) => onCambio({ ...b, pie: e.target.value })}
+        />
+      ) : (
+        b.pie && <figcaption className="bd-imagen-pie">{b.pie}</figcaption>
+      )}
+    </figure>
+  );
+}
+
 // ── Iconos del menú ──────────────────────────────────────────────────────────
 
 export function IconoTipo({ tipo }: { tipo: TipoBloque }) {
@@ -587,5 +672,9 @@ export function IconoTipo({ tipo }: { tipo: TipoBloque }) {
       return <svg {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M8 10h8M8 14h5" /></svg>;
     case "separador":
       return <svg {...p}><path d="M4 12h16" /></svg>;
+    case "imagen":
+      return <svg {...p}><rect x="3.5" y="5" width="17" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-5-5-8 8" /></svg>;
+    case "pizarra":
+      return <svg {...p}><rect x="3" y="4" width="7" height="5" rx="1.2" /><rect x="14" y="15" width="7" height="5" rx="1.2" /><path d="M10 6.5h3.5a2 2 0 0 1 2 2V15" /><path d="M13.5 13l2 2 2-2" /></svg>;
   }
 }
