@@ -33,7 +33,7 @@ import { useImagenes, useUrlImagen } from "./imagenes";
 type BloquePizarra = Extract<Bloque, { tipo: "pizarra" }>;
 type Seleccion = { tipo: "elemento" | "flecha"; id: string } | null;
 
-const ZOOM = { min: 0.3, max: 2.5 } as const;
+const ZOOM = { min: 0.25, max: 3 } as const;
 const UMBRAL = 4; // px de pantalla antes de que un toque sea arrastre
 
 const NOMBRE_FORMA: Partial<Record<FormaElemento, string>> = {
@@ -228,38 +228,111 @@ export default function Pizarra({
     | null
   >(null);
 
-  // Pellizco para acercar (dos dedos sobre el fondo).
-  const dedos = useRef(new Map<number, { x: number; y: number }>());
-  const pellizco = useRef<{ d0: number; z0: number } | null>(null);
+  // ── Zoom con los dedos (y con el trackpad) ─────────────────────────────────
+  // Con eventos táctiles nativos y no con pointer events: así el navegador no
+  // se queda con el gesto (acercar toda la página y cancelar los punteros), y
+  // funciona aunque los dedos caigan sobre una caja. El punto entre los dedos
+  // se queda bajo los dedos: se acerca hacia donde uno pellizca, y mover los
+  // dos dedos desplaza el lienzo.
+  const zActual = useRef(z);
+  const scrollPendiente = useRef<{ left: number; top: number } | null>(null);
+  const cancelarGesto = useRef(() => {});
+  cancelarGesto.current = () => {
+    gesto.current = null;
+    setBorrador(null);
+    setConectando((c) => (c && c.x !== undefined ? null : c));
+  };
+  useLayoutEffect(() => {
+    zActual.current = z;
+    const m = marco.current;
+    const s = scrollPendiente.current;
+    if (m && s) {
+      m.scrollLeft = s.left;
+      m.scrollTop = s.top;
+    }
+    scrollPendiente.current = null;
+  }, [z]);
+
+  useEffect(() => {
+    const m = marco.current;
+    if (!m || m.closest(".bd-impresion, .bd-ia-propuesta")) return;
+    /** Lleva el punto lógico (lx, ly) bajo el punto de pantalla (x, y) con zoom z1. */
+    const anclar = (a: { lx: number; ly: number; bx: number; by: number }, z1: number, x: number, y: number) => {
+      const destino = { left: a.bx + a.lx * z1 - x, top: a.by + a.ly * z1 - y };
+      if (z1 === zActual.current) {
+        m.scrollLeft = destino.left;
+        m.scrollTop = destino.top;
+      } else {
+        scrollPendiente.current = destino;
+        setZoomManual(z1);
+      }
+    };
+    /** Dónde cae (x, y) en la pizarra y dónde está su origen sin desplazar. */
+    const ancla = (x: number, y: number) => {
+      const r = m.querySelector<HTMLElement>(".pz-escala")!.getBoundingClientRect();
+      const z0 = zActual.current;
+      return { lx: (x - r.left) / z0, ly: (y - r.top) / z0, bx: r.left + m.scrollLeft, by: r.top + m.scrollTop };
+    };
+    const dosDedos = (t: TouchList) => {
+      const a = t[0]!;
+      const c = t[1]!;
+      return { x: (a.clientX + c.clientX) / 2, y: (a.clientY + c.clientY) / 2, d: Math.max(1, Math.hypot(a.clientX - c.clientX, a.clientY - c.clientY)) };
+    };
+
+    let pellizco: { d0: number; z0: number; lx: number; ly: number; bx: number; by: number } | null = null;
+    const empezar = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      e.preventDefault();
+      const p = dosDedos(e.touches);
+      pellizco = { d0: p.d, z0: zActual.current, ...ancla(p.x, p.y) };
+      cancelarGesto.current(); // el primer dedo pudo empezar a mover una caja
+    };
+    const mover = (e: TouchEvent) => {
+      if (!pellizco || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      const p = dosDedos(e.touches);
+      const z1 = Math.round(limitar((pellizco.z0 * p.d) / pellizco.d0, ZOOM.min, ZOOM.max) * 1000) / 1000;
+      anclar(pellizco, z1, p.x, p.y);
+    };
+    const terminar = (e: TouchEvent) => {
+      if (e.touches.length < 2) pellizco = null;
+    };
+    // Trackpad de la PC: el pellizco llega como rueda con Ctrl.
+    const rueda = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const z1 = Math.round(limitar(zActual.current * Math.exp(-e.deltaY / 100), ZOOM.min, ZOOM.max) * 1000) / 1000;
+      anclar(ancla(e.clientX, e.clientY), z1, e.clientX, e.clientY);
+    };
+    // Safari tiene sus propios eventos de gesto: que no acerquen la página.
+    const sinGesto = (e: Event) => e.preventDefault();
+
+    const op = { capture: true, passive: false } as const;
+    m.addEventListener("touchstart", empezar, op);
+    m.addEventListener("touchmove", mover, op);
+    m.addEventListener("touchend", terminar, op);
+    m.addEventListener("touchcancel", terminar, op);
+    m.addEventListener("wheel", rueda, { passive: false });
+    m.addEventListener("gesturestart", sinGesto);
+    m.addEventListener("gesturechange", sinGesto);
+    return () => {
+      m.removeEventListener("touchstart", empezar, op);
+      m.removeEventListener("touchmove", mover, op);
+      m.removeEventListener("touchend", terminar, op);
+      m.removeEventListener("touchcancel", terminar, op);
+      m.removeEventListener("wheel", rueda);
+      m.removeEventListener("gesturestart", sinGesto);
+      m.removeEventListener("gesturechange", sinGesto);
+    };
+  }, [completa]);
 
   function alBajarFondo(e: React.PointerEvent) {
-    if (e.pointerType === "touch") {
-      dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (dedos.current.size === 2) {
-        const [p1, p2] = [...dedos.current.values()];
-        pellizco.current = { d0: Math.hypot(p1!.x - p2!.x, p1!.y - p2!.y), z0: z };
-      }
-    }
     if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains("pz-escala")) {
       setSel(null);
       setEditando(null);
       setConectando(null);
     }
   }
-  function alMoverFondo(e: React.PointerEvent) {
-    if (e.pointerType !== "touch" || !dedos.current.has(e.pointerId)) return;
-    dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (dedos.current.size === 2 && pellizco.current) {
-      const [p1, p2] = [...dedos.current.values()];
-      const d = Math.hypot(p1!.x - p2!.x, p1!.y - p2!.y);
-      setZoomManual(limitar(pellizco.current.z0 * (d / pellizco.current.d0), ZOOM.min, ZOOM.max));
-    }
-  }
-  function alSoltarFondo(e: React.PointerEvent) {
-    dedos.current.delete(e.pointerId);
-    if (dedos.current.size < 2) pellizco.current = null;
-  }
-
   function bajarEnElemento(e: React.PointerEvent, el: Elemento) {
     if (!editable || e.button > 0) return;
     if (editando === el.id) return; // escribiendo: el toque es del texto
@@ -360,17 +433,14 @@ export default function Pizarra({
     <div
       className="pz-marco"
       ref={marco}
+      // El alto del marco sale del zoom automático, no del manual: al acercar
+      // con los dedos el marco no crece (si creciera, no podría desplazarse
+      // y lo pellizcado se escaparía de debajo de los dedos).
+      style={completa ? undefined : { height: `min(${Math.ceil(alto * zoomAuto) + 2}px, 75vh)` }}
       onPointerDown={alBajarFondo}
-      onPointerMove={(e) => {
-        alMoverFondo(e);
-        moverGesto(e);
-      }}
-      onPointerUp={(e) => {
-        alSoltarFondo(e);
-        soltarGesto(e);
-      }}
-      onPointerCancel={(e) => {
-        alSoltarFondo(e);
+      onPointerMove={moverGesto}
+      onPointerUp={soltarGesto}
+      onPointerCancel={() => {
         gesto.current = null;
         setBorrador(null);
       }}

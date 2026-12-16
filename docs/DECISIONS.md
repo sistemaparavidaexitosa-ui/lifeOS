@@ -4401,3 +4401,14 @@ implementa:
     rejilla. Nunca imágenes.
   - **Exportar.** El PDF las incluye; Excel/CSV cuentan la pizarra como
     texto (elementos y «A → B»).
+  - **Pellizco (2026-12-16, después de #93).** El primer pellizco no servía en
+    el teléfono: el navegador se quedaba con el gesto (acercaba la página y
+    cancelaba los punteros) y una caja bajo un dedo se tragaba el toque. Ahora
+    va con eventos táctiles nativos sobre el marco (`touch-action: pan-x
+    pan-y`, `preventDefault` con dos dedos, `gesturestart` de Safari
+    anulado): el punto entre los dedos se queda bajo los dedos, mover los dos
+    dedos desplaza, y si un dedo había empezado a arrastrar una caja, el
+    arrastre se cancela. En la PC, el pellizco del trackpad (rueda + Ctrl)
+    hace lo mismo. Zoom de 25 % a 300 %. El alto del marco sale del zoom
+    automático, no del manual: si creciera al acercar, no podría desplazarse
+    y lo pellizcado se escaparía.
