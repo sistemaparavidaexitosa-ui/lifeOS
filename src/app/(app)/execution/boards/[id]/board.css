@@ -1111,3 +1111,73 @@ body.pz-completa-abierta .xr-avisos { z-index: 76; }
 .hc-zoom .hc-zoom-boton:disabled { opacity: 0.35; cursor: default; }
 .hc-zoom .hc-zoom-valor { min-width: 50px; padding: 0 4px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted) !important; }
 .hc-zoom button:active:not(:disabled) { background: color-mix(in srgb, var(--accent, #6161ff) 30%, transparent); }
+
+/* ── Formato de la hoja (D-221) ─────────────────────────────────────────── */
+.hc-formato {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 8px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface2, #1c1c21);
+}
+.bd-pagina .hc-formato .hc-f {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: auto; min-width: 36px; min-height: 0; height: 36px; padding: 0 10px; flex: none;
+  border: 0; border-radius: 9px; background: transparent; color: var(--text, #fff);
+  font: inherit; font-size: 13.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  touch-action: manipulation;
+}
+.bd-pagina .hc-formato .hc-f:hover:not(:disabled) { background: color-mix(in srgb, var(--text, #fff) 8%, transparent); }
+.bd-pagina .hc-formato .hc-f[aria-pressed="true"] { background: color-mix(in srgb, var(--accent, #6161ff) 30%, transparent); color: var(--text, #fff); }
+.bd-pagina .hc-formato .hc-f:disabled { opacity: 0.35; cursor: default; }
+.bd-pagina .hc-formato .hc-f-b { font-family: Georgia, "Times New Roman", serif; font-size: 17px; font-weight: 800; padding: 0; }
+.bd-pagina .hc-formato .hc-f-paso { min-width: 32px; padding: 0; font-size: 19px; }
+.bd-pagina .hc-formato .hc-f-elegir[aria-pressed="true"] { background: var(--accent, #6161ff); }
+.hc-f-sep { width: 1px; height: 22px; background: var(--line); flex: none; }
+.hc-f-grupo { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.hc-f-etiqueta { padding: 0 2px 0 4px; color: var(--muted); font-size: 12.5px; }
+.hc-f-sel { margin-left: auto; padding: 0 6px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.hc-f-resumen { color: var(--text, #fff); }
+.hc-ayuda-elegir { margin: -2px 0 8px; color: var(--accent, #8b7cf6); }
+
+/* Elegir: lo elegido se tiñe; en modo «Seleccionar» el dedo no desplaza ni escribe. */
+.hc-simple .hc-marco { user-select: none; -webkit-user-select: none; outline: none; }
+.hc-simple .hc-tabla td[data-sel] { background: color-mix(in srgb, var(--accent, #6161ff) 18%, var(--surface)); }
+.hc-simple .hc-marco[data-elegir] { touch-action: none; }
+.hc-simple .hc-marco[data-elegir] .hc-celda { pointer-events: none; }
+.hc-simple .hc-tabla th { position: sticky; }
+.hc-simple .hc-tabla th[data-elegida] .hc-cabeza { color: var(--text, #fff); }
+
+/* Bordes para arrastrar: ancho (columna) y alto (fila). */
+.hc-simple .hc-borde-col,
+.hc-simple .hc-borde-fila { position: absolute; z-index: 2; touch-action: none; }
+.hc-simple .hc-borde-col { top: 0; bottom: 0; right: 0; width: 12px; cursor: col-resize; }
+.hc-simple .hc-borde-fila { left: 0; right: 0; bottom: 0; height: 10px; cursor: row-resize; }
+.hc-simple .hc-borde-col::after,
+.hc-simple .hc-borde-fila::after { content: ""; position: absolute; background: transparent; transition: background 0.12s; }
+.hc-simple .hc-borde-col::after { top: 20%; bottom: 20%; right: 0; width: 3px; border-radius: 2px; }
+.hc-simple .hc-borde-fila::after { left: 25%; right: 25%; bottom: 0; height: 3px; border-radius: 2px; }
+.hc-simple th:hover > .hc-borde-col::after,
+.hc-simple th:hover > .hc-borde-fila::after,
+.hc-simple th[data-elegida] > .hc-borde-col::after,
+.hc-simple th[data-elegida] > .hc-borde-fila::after { background: var(--accent, #8b7cf6); }
+
+/* Ajustar texto: la fila crece con el texto (un div invisible da el alto). */
+.hc-simple .hc-tabla td[data-w] { position: relative; white-space: normal; vertical-align: top; line-height: 1.35; }
+.hc-simple .hc-medida,
+.bd-pagina .hc-simple td[data-w] .hc-celda {
+  padding: calc(6px * var(--hc-z)) calc(8px * var(--hc-z));
+  font-size: calc(15px * var(--hc-z));
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hc-simple .hc-medida { visibility: hidden; min-height: calc(var(--hc-alto) * var(--hc-z) - 1px); box-sizing: border-box; }
+.bd-pagina .hc-simple td[data-w] .hc-celda { position: absolute; inset: 0; height: 100%; resize: none; overflow: hidden; }
+.hc-simple td[data-b] .hc-medida { font-weight: 700; }
+.hc-lectura .hc-tabla td[data-w] { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; min-width: 0; }
+.hc-operadores[data-oculto] { visibility: hidden; }
+/* Una sola línea de alto fijo (se desliza de lado si no cabe). */
+.hc-simple .hc-estado { flex-wrap: nowrap; overflow-x: auto; height: 54px; box-sizing: border-box; scrollbar-width: none; }
+.hc-simple .hc-estado::-webkit-scrollbar { display: none; }
+.hc-simple .hc-estado .hc-operador { flex: none; }
+.hc-simple .hc-estado .hc-f-sel { margin-left: 0; padding: 0 6px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.hc-simple .hc-estado .hc-borrar { font-size: 14px; color: var(--danger, #e5484d); }

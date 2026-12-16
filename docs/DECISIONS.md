@@ -4493,3 +4493,27 @@ implementa:
   sale de `--hc-z`; durante el pellizco se cambia en el DOM sin re-render.
   Es del dispositivo (localStorage), no se guarda en la hoja. Al escribir en
   el teléfono la letra no baja de 16 px, para que iOS no acerque la página.
+- **D-221 · La hoja recupera formato y selección, sin trabarse.** (2026-12-16)
+  La persona pidió de vuelta elegir columnas y rangos, ancho y alto, ajustar
+  texto y negritas. Se mantiene lo de D-219 (tocar una celda = escribir) y se
+  añade encima:
+  - Tocar la letra de una columna (o el número de una fila) la elige entera;
+    tocarla otra vez abre insertar/borrar/«Ancho normal». Su borde se
+    arrastra (ratón o dedo) para el ancho o el alto; si es parte de varias
+    elegidas, cambian todas.
+  - Rangos: con el ratón arrastrando o con Mayús. En el teléfono, el botón
+    «Seleccionar» cambia el dedo de escribir a elegir (arrastrar; tocar
+    letras/números suma columnas/filas); «Listo» vuelve a escribir. Cerca de
+    la barra de abajo la hoja (o la página) se desplaza sola.
+  - Barra de formato: Negritas (Ctrl+B), Ajustar texto (la fila crece con el
+    texto; Alt+Enter, renglón nuevo), Ancho −/+, Alto −/+. Actúa sobre lo
+    elegido o sobre la celda que se escribe, sin cerrar el teclado.
+  - Barra de estado de alto fijo: = + − × ÷ al escribir; si no, lo elegido,
+    Suma/Promedio y «Borrar». Alto fijo a propósito: cualquier barra que
+    aparece o crece empuja la hoja y la celda se mueve bajo el dedo/ratón
+    (fue lo que dejaba la selección una fila corta).
+  - Modelo: `EstiloCelda.w` (ajustar) y `DatosHoja.altos` (por índice de
+    fila), saneados y movidos al insertar/borrar filas. Ctrl+C copia lo
+    elegido como texto de Excel; Supr lo borra.
+  - Pendiente: el .xlsx lleva negritas pero aún no ajustar texto, anchos ni
+    altos.

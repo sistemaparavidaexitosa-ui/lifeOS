@@ -270,3 +270,28 @@ test("D-218: las gráficas de la hoja se sanean y siguen a sus datos al insertar
   const menos = ib2(h, "fila", 5, -1);
   assert.deepEqual(menos.graficas?.map((g) => g.rango), ["A1:B4"], "la que se quedó sin datos se va");
 });
+
+import { cambiarAlto, cambiarAncho, darEstilo, todasCon } from "../../src/lib/domain/execution/hoja-calculo.ts";
+
+test("D-221: negritas, ajustar texto y alineación en un rango; anchos y altos", () => {
+  const h = hoja({ A1: "a", B2: "b" });
+  const g = { c1: 0, r1: 0, c2: 1, r2: 1 };
+  const con = darEstilo(h, g, { b: true, w: true });
+  assert.equal(todasCon(con, g, "b"), true);
+  assert.deepEqual(con.estilos.B1, { b: true, w: true }, "también las vacías: lo que se escriba después sale en negritas");
+  const sin = darEstilo(con, g, { b: false, w: false });
+  assert.deepEqual(sin.estilos, {}, "quitar todo no deja estilos vacíos");
+  assert.equal(darEstilo(h, g, { a: "centro" }).estilos.A1?.a, "centro");
+  assert.deepEqual(cambiarAncho(h, 1, 2, 9999).anchos.slice(0, 3), [112, 480, 480]);
+  const alto = cambiarAlto(h, 2, 3, 60);
+  assert.deepEqual(alto.altos, { "2": 60, "3": 60 });
+  assert.equal(cambiarAlto(alto, 2, 3, null).altos, undefined);
+});
+
+test("D-221: los altos y ajustar texto se sanean y siguen a sus filas", () => {
+  const s = sanear2({ celdas: { A1: "x" }, filas: 10, estilos: { A1: { w: true, x: 1 } }, altos: { "2": 70, "99": 50, "x": 3, "4": 5 } });
+  assert.deepEqual(s.estilos.A1, { w: true });
+  assert.deepEqual(s.altos, { "2": 70, "4": 22 });
+  assert.deepEqual(ib2(s, "fila", 0, 2).altos, { "4": 70, "6": 22 });
+  assert.deepEqual(ib2(s, "fila", 2, -1).altos, { "3": 22 }, "la fila borrada se lleva su alto");
+});

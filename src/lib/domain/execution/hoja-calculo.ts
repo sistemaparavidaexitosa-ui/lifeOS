@@ -20,6 +20,8 @@ export interface EstiloCelda {
   /** Formato fijo; sin él, el que se deduce de lo escrito («$…», «…%»). */
   f?: Formato;
   a?: Alineacion;
+  /** Ajustar texto: el texto largo baja de renglón y la fila crece (D-221). */
+  w?: true;
 }
 
 /** Una gráfica que lee un rango de la hoja y se redibuja cuando cambia (D-218). */
@@ -42,6 +44,8 @@ export interface DatosHoja {
   estilos: Record<string, EstiloCelda>;
   /** Ancho de cada columna en px (los que falten, el inicial). */
   anchos: number[];
+  /** Alto de las filas que la persona cambió, por índice («3»: 60). Las demás, el normal. */
+  altos?: Record<string, number>;
   graficas?: GraficaHoja[];
 }
 
@@ -53,6 +57,9 @@ export const HOJA = {
   anchoMin: 48,
   anchoMax: 480,
   anchoInicial: 112,
+  altoMin: 22,
+  altoMax: 320,
+  altoInicial: 30,
   columnasIniciales: 6,
   filasIniciales: 12
 } as const;
@@ -1028,6 +1035,17 @@ export function insertarOBorrar(h: DatosHoja, eje: Eje, indice: number, cantidad
     if (cantidad > 0) anchos.splice(indice, 0, ...Array<number>(cantidad).fill(HOJA.anchoInicial));
     else anchos.splice(indice, n);
   }
+  let altos = h.altos;
+  if (eje === "fila" && altos) {
+    const nuevos: Record<string, number> = {};
+    for (const [k, v] of Object.entries(altos)) {
+      const i = Number(k);
+      if (cantidad > 0) nuevos[String(i >= indice ? i + cantidad : i)] = v;
+      else if (i < indice) nuevos[k] = v;
+      else if (i >= indice + n) nuevos[String(i - n)] = v;
+    }
+    altos = nuevos;
+  }
   // Las gráficas siguen a sus datos, como una fórmula; si se borraron enteros, se van.
   const graficas = h.graficas
     ?.map((g) => ({ ...g, rango: ajustarFormula(`=${g.rango}`, eje, indice, cantidad).slice(1) }))
@@ -1042,6 +1060,7 @@ export function insertarOBorrar(h: DatosHoja, eje: Eje, indice: number, cantidad
     anchos: anchos.slice(0, eje === "columna" ? nuevoTotal : undefined),
     filas: eje === "fila" ? nuevoTotal : h.filas,
     columnas: eje === "columna" ? nuevoTotal : h.columnas,
+    ...(altos ? { altos } : {}),
     ...(graficas ? { graficas } : {})
   };
 }
@@ -1145,6 +1164,7 @@ export function sanearHoja(o: Record<string, unknown>): DatosHoja {
       if (e.b === true) limpio.b = true;
       if (typeof e.f === "string" && (FORMATOS as readonly string[]).includes(e.f)) limpio.f = e.f as Formato;
       if (e.a === "izq" || e.a === "centro" || e.a === "der") limpio.a = e.a;
+      if (e.w === true) limpio.w = true;
       if (Object.keys(limpio).length) estilos[k] = limpio;
     }
   }
@@ -1153,6 +1173,14 @@ export function sanearHoja(o: Record<string, unknown>): DatosHoja {
   const anchos = Array.isArray(o.anchos)
     ? o.anchos.slice(0, columnas).map((a) => entero(a, HOJA.anchoMin, HOJA.anchoMax, HOJA.anchoInicial))
     : [];
+  const altos: Record<string, number> = {};
+  if (o.altos && typeof o.altos === "object" && !Array.isArray(o.altos)) {
+    for (const [k, v] of Object.entries(o.altos as Record<string, unknown>)) {
+      const i = Number(k);
+      if (!/^\d{1,4}$/.test(k) || i >= filas || typeof v !== "number" || !Number.isFinite(v)) continue;
+      altos[String(i)] = entero(v, HOJA.altoMin, HOJA.altoMax, HOJA.altoInicial);
+    }
+  }
   const graficas: GraficaHoja[] = [];
   if (Array.isArray(o.graficas)) {
     for (const x of o.graficas.slice(0, MAX_GRAFICAS_HOJA)) {
@@ -1176,8 +1204,67 @@ export function sanearHoja(o: Record<string, unknown>): DatosHoja {
     celdas,
     estilos,
     anchos,
+    ...(Object.keys(altos).length ? { altos } : {}),
     ...(graficas.length ? { graficas } : {})
   };
+}
+
+// ── Formato de un rango (D-221) ──────────────────────────────────────────────
+
+/** Lo que se cambia de golpe en un rango: `true` lo pone, `false`/`null` lo quita. */
+export interface CambioEstilo {
+  b?: boolean;
+  w?: boolean;
+  a?: Alineacion | null;
+}
+
+/** Pone (o quita) negritas, ajustar texto o alineación en todas las celdas de un rango. */
+export function darEstilo(h: DatosHoja, g: Rango, cambio: CambioEstilo): DatosHoja {
+  const estilos = { ...h.estilos };
+  const r2 = Math.min(g.r2, h.filas - 1);
+  const c2 = Math.min(g.c2, h.columnas - 1);
+  for (let r = g.r1; r <= r2; r++) {
+    for (let c = g.c1; c <= c2; c++) {
+      const k = clave(c, r);
+      const e: EstiloCelda = { ...estilos[k] };
+      if (cambio.b === true) e.b = true;
+      else if (cambio.b === false) delete e.b;
+      if (cambio.w === true) e.w = true;
+      else if (cambio.w === false) delete e.w;
+      if (cambio.a) e.a = cambio.a;
+      else if (cambio.a === null) delete e.a;
+      if (Object.keys(e).length) estilos[k] = e;
+      else delete estilos[k];
+    }
+  }
+  return { ...h, estilos };
+}
+
+/** ¿Todas las celdas del rango tienen esa marca? (para saber si el botón pone o quita). */
+export function todasCon(h: DatosHoja, g: Rango, marca: "b" | "w"): boolean {
+  for (let r = g.r1; r <= Math.min(g.r2, h.filas - 1); r++)
+    for (let c = g.c1; c <= Math.min(g.c2, h.columnas - 1); c++) if (!h.estilos[clave(c, r)]?.[marca]) return false;
+  return true;
+}
+
+/** Ancho de las columnas c1…c2 (acotado). */
+export function cambiarAncho(h: DatosHoja, c1: number, c2: number, ancho: number): DatosHoja {
+  const w = Math.round(Math.min(HOJA.anchoMax, Math.max(HOJA.anchoMin, ancho)));
+  const anchos = Array.from({ length: Math.max(h.anchos.length, c2 + 1) }, (_, c) => h.anchos[c] ?? HOJA.anchoInicial);
+  for (let c = c1; c <= c2; c++) anchos[c] = w;
+  return { ...h, anchos };
+}
+
+/** Alto de las filas r1…r2; `null` las devuelve al normal. */
+export function cambiarAlto(h: DatosHoja, r1: number, r2: number, alto: number | null): DatosHoja {
+  const altos = { ...h.altos };
+  for (let r = r1; r <= r2; r++) {
+    if (alto === null) delete altos[String(r)];
+    else altos[String(r)] = Math.round(Math.min(HOJA.altoMax, Math.max(HOJA.altoMin, alto)));
+  }
+  const resto: DatosHoja = { ...h };
+  delete resto.altos;
+  return Object.keys(altos).length ? { ...resto, altos } : resto;
 }
 
 /** «B2:D7» (o «B2») → rango; null si no se lee. */
