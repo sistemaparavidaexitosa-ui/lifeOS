@@ -93,8 +93,9 @@ export default function BoardToolbar({
     (presentacion.agrupar !== PRESENTACION_INICIAL.agrupar ||
       presentacion.orden !== PRESENTACION_INICIAL.orden ||
       presentacion.hechas !== PRESENTACION_INICIAL.hechas);
-  // Las fichas no aplican al hilo: es una conversación, no tareas.
-  const conFichas = view !== "hilo";
+  // Las fichas no aplican al hilo (una conversación) ni a los boards
+  // (páginas): ninguno de los dos son tareas.
+  const conFichas = view !== "hilo" && view !== "boards";
 
   return (
     <>
@@ -267,10 +268,15 @@ function SelectorDeVistas({
     if (!c || !a) return;
     const medir = () => {
       const izq = a.offsetLeft;
-      const der = c.offsetWidth - (a.offsetLeft + a.offsetWidth);
+      // scrollWidth y no offsetWidth: con muchas pestañas el selector se
+      // desliza de lado, y la copia activa mide lo mismo que el contenido.
+      const der = c.scrollWidth - (a.offsetLeft + a.offsetWidth);
       setRecorte(`inset(3px ${der}px 3px ${izq}px round 999px)`);
     };
     medir();
+    // La pestaña elegida siempre a la vista cuando el selector no cabe.
+    const fuera = a.offsetLeft < c.scrollLeft || a.offsetLeft + a.offsetWidth > c.scrollLeft + c.clientWidth;
+    if (fuera) c.scrollLeft = Math.max(0, a.offsetLeft - 24);
     const ro = new ResizeObserver(medir);
     ro.observe(c);
     return () => ro.disconnect();
