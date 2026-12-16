@@ -15,6 +15,9 @@
 //   - Borrar es mantener presionado, no un `confirm()`.
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { crearBoardDesdeTarea } from "./boards-actions";
 import MenuSurface, { useMenuAnchor } from "@/components/MenuSurface";
 import { fcorta } from "@/lib/format";
 import type { Priority, TaskStatus } from "@/lib/domain/types.ts";
@@ -37,11 +40,14 @@ export default function TaskSheet({
   task,
   subtareas,
   todas,
+  boardId,
   padre,
   api,
   onClose,
   onOpenTask
 }: {
+  /** El board de la tarea, si ya tiene (D-215). */
+  boardId: string | null;
   /** La tarea tal como la tiene el tablero; null cuando la hoja se está cerrando. */
   task: BoardTask | null;
   subtareas: BoardTask[];
@@ -62,7 +68,7 @@ export default function TaskSheet({
   return (
     <Sheet open={Boolean(task)} onClose={onClose} title={mostrada?.title ?? "Tarea"} titleHidden>
       {mostrada && (
-        <Detalle key={mostrada.id} task={task ?? mostrada} subtareas={subtareas} todas={todas} padre={padre} api={api} onClose={onClose} onOpenTask={onOpenTask} />
+        <Detalle key={mostrada.id} task={task ?? mostrada} subtareas={subtareas} todas={todas} boardId={boardId} padre={padre} api={api} onClose={onClose} onOpenTask={onOpenTask} />
       )}
     </Sheet>
   );
@@ -72,12 +78,14 @@ function Detalle({
   task,
   subtareas,
   todas,
+  boardId,
   padre,
   api,
   onClose,
   onOpenTask
 }: {
   task: BoardTask;
+  boardId: string | null;
   subtareas: BoardTask[];
   todas: BoardTask[];
   padre: BoardTask | null;
@@ -188,6 +196,8 @@ function Detalle({
         </Prop>
       </dl>
 
+      <BotonBoard taskId={task.id} boardId={boardId} />
+
       <section className="xr-seccion">
         <h3 className="xr-etiqueta">
           Subtareas
@@ -294,6 +304,57 @@ function Detalle({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * El board de la tarea (D-215): «Abrir» si ya existe; si no, «Crear», que lo
+ * crea con el nombre de la tarea y entra.
+ */
+function BotonBoard({ taskId, boardId }: { taskId: string; boardId: string | null }) {
+  const router = useRouter();
+  const [creando, setCreando] = useState(false);
+  const contenido = (
+    <>
+      <span className="xr-board-icono" aria-hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+          <path d="M7.5 8.5h9M7.5 12h9M7.5 15.5h5" />
+        </svg>
+      </span>
+      <span className="xr-board-texto">
+        <b>{boardId ? "Abrir board" : creando ? "Creando board…" : "Crear board"}</b>
+        <small>{boardId ? "La página de trabajo de esta tarea" : "Una página con texto, tablas y gráficas"}</small>
+      </span>
+      <span className="xr-entrar" aria-hidden>
+        <Chevron abierto={false} />
+      </span>
+    </>
+  );
+  if (boardId) {
+    return (
+      <Link href={`/execution/boards/${boardId}`} className="xr-board-boton">
+        {contenido}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="xr-board-boton"
+      disabled={creando}
+      onClick={async () => {
+        setCreando(true);
+        const r = await crearBoardDesdeTarea(taskId);
+        if (r.ok) router.push(`/execution/boards/${r.id}`);
+        else {
+          setCreando(false);
+          aviso({ tono: "error", mensaje: r.reason });
+        }
+      }}
+    >
+      {contenido}
+    </button>
   );
 }
 

@@ -4340,3 +4340,35 @@ implementa:
   - **Campana fuera.** Se quitó `NotificationsBell`/`NotificationsMenu` de la
     barra superior: el Centro ya avisa. `loadUnreadNotifications` sigue en
     `lib/data/notifications.ts` para quien la necesite.
+- **D-215 · Boards de proyecto: la página de trabajo de una tarea.**
+  (2026-12-16) Pedido: «crea Boards por proyecto vinculados a tareas… como los
+  de Notion, con la IA DeepSeek… exportar en Excel, CSV o PDF». Aclarado: es
+  una **página de trabajo** (bloques), no la vista Board/kanban de Notion; y
+  **sin imágenes de la web**.
+  - **Modelo.** `project_boards` (0083): un board por tarea como máximo
+    (índice único parcial), nombre heredado de la tarea, bloques en un solo
+    `jsonb` que se lee y se escribe entero, como una nota. Acceso = el de las
+    tareas (`has_project_access` lee, `can_edit_project` escribe); la tarea
+    tiene que ser del mismo proyecto; un board no se muda de proyecto; borrar
+    la tarea deja el board con `task_id = null`. `version` evita que un
+    guardado viejo pise uno nuevo (dos pestañas): el editor ofrece recargar.
+  - **Bloques** (`board-bloques.ts`, puro y probado): texto, título,
+    subtítulo, cita, destacado, lista, numerada, casillas, separador, tabla y
+    gráfica (barras, líneas, área, pastel; columna 0 = etiquetas, el resto
+    series). UN saneador para las tres entradas —persona, IA, base—.
+    Editor al estilo Notion: Enter abre bloque, «/» en vacío abre el menú,
+    atajos Markdown, asa ⋮⋮ para subir/bajar/duplicar/convertir/borrar (con
+    Deshacer). Se guarda solo (0,8 s) y al salir.
+  - **IA.** `pedirBloquesIa` usa `generarJsonDeepSeek` con el contexto de la
+    tarea (notas, subtareas) y del board, y **no escribe**: propone, la
+    persona ve la vista previa e inserta. «Investigar en la web» (apagado por
+    defecto) le da `buscar_en_web`/`leer_pagina`. Solo exige
+    `DEEPSEEK_API_KEY`, no `CENTRO_IA_DEEPSEEK`.
+  - **Exportar.** CSV (tablas y datos de gráficas; BOM para Excel), Excel
+    `.xlsx` propio sin dependencias (`lib/domain/export/xlsx.ts`: zip
+    «stored» + SpreadsheetML; hoja «Board» con todo y una hoja por tabla) y
+    PDF por la impresión del navegador sobre una copia de solo lectura fuera
+    del armazón de la app.
+  - **Vista «Boards»** en el proyecto (tarjetas); el selector de vistas se
+    desliza de lado si no cabe junto a la lupa. Paleta de gráficas: la
+    categórica validada (8 tonos, orden fijo), clara al imprimir.

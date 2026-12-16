@@ -2961,6 +2961,57 @@ export type Database = {
         }
         Relationships: []
       }
+      project_boards: {
+        Row: {
+          blocks: Json
+          created_at: string
+          created_by: string
+          id: string
+          project_id: string
+          task_id: string | null
+          title: string
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          blocks?: Json
+          created_at?: string
+          created_by?: string
+          id?: string
+          project_id: string
+          task_id?: string | null
+          title: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          blocks?: Json
+          created_at?: string
+          created_by?: string
+          id?: string
+          project_id?: string
+          task_id?: string | null
+          title?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_boards_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_boards_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_shares: {
         Row: {
           access_level: string

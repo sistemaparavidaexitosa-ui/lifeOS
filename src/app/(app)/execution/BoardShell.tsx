@@ -39,7 +39,7 @@ import {
   type Presentacion,
   type Rapido
 } from "@/lib/domain/execution/arbol.ts";
-import type { BoardApi, BoardGroup, BoardTask, ExecutionView, MoveTarget } from "./board-types";
+import type { BoardApi, BoardGroup, BoardTask, ExecutionView, MoveTarget, ResumenBoard } from "./board-types";
 import { VIEWS_CON_HILO, VIEWS_SIN_HILO } from "./board-types";
 import BoardToolbar from "./BoardToolbar";
 import BulkActionBar from "./BulkActionBar";
@@ -50,6 +50,7 @@ import TableView from "./TableView";
 import TimelineView from "./TimelineView";
 import TaskSheet from "./TaskSheet";
 import ProjectThreadPanel from "./ProjectThreadPanel";
+import BoardsView from "./BoardsView";
 import Busqueda, { type BusquedaHandle } from "./Busqueda";
 import { esListaDeTextos, useGuardado, usePreferenciasLista } from "./ui/guardado";
 import { deleteTask as deleteTaskAction } from "./actions";
@@ -73,6 +74,7 @@ export default function BoardShell({
   today,
   yo,
   notas,
+  boards,
   preferencias
 }: {
   projectId: string;
@@ -95,6 +97,8 @@ export default function BoardShell({
   yo: string | null;
   /** Notas de cada tarea que tiene, para la búsqueda. */
   notas: Record<string, string>;
+  /** Los boards del proyecto (D-215), para la vista «Boards» y la hoja de la tarea. */
+  boards: ResumenBoard[];
   /** Ficha, forma de la Lista y ramas plegadas, leídas de la cookie del proyecto. */
   preferencias: PreferenciasLista;
 }) {
@@ -427,6 +431,7 @@ export default function BoardShell({
       {/* El hilo no recibe `api`: no muta tareas ni comparte selección con las
           demás vistas. Solo necesita saber de qué proyecto se habla. */}
       {view === "hilo" && <ProjectThreadPanel projectId={projectId} />}
+      {view === "boards" && <BoardsView boards={boards} tasks={tasks} onAbrirTarea={abrirDetalle} />}
 
       <BulkActionBar api={api} tasks={tasks} onTasksChange={setTasks} />
 
@@ -436,6 +441,7 @@ export default function BoardShell({
         task={detailTask ?? null}
         subtareas={detailTask ? sortTasks(tasks.filter((t) => t.parentTaskId === detailTask.id), "manual") : []}
         todas={tasks}
+        boardId={detailTask ? (boards.find((b) => b.taskId === detailTask.id)?.id ?? null) : null}
         padre={detailTask?.parentTaskId ? (tasks.find((t) => t.id === detailTask.parentTaskId) ?? null) : null}
         api={api}
         onClose={() => setDetailTaskId(null)}

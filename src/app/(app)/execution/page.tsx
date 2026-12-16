@@ -16,7 +16,8 @@ import WorkspaceTabs from "@/components/workspace/WorkspaceTabs";
 import TeamSection from "@/components/workspace/TeamSection";
 import BoardHeader from "./BoardHeader";
 import BoardShell from "./BoardShell";
-import { isExecutionView, type BoardGroup, type BoardTask, type ExecutionView } from "./board-types";
+import { isExecutionView, type BoardGroup, type BoardTask, type ExecutionView, type ResumenBoard } from "./board-types";
+import { sanearBloques, textoPlanoDelBoard } from "@/lib/domain/execution/board-bloques.ts";
 import { getProjectLogAndKnowledge } from "./logbook-knowledge-actions";
 import { getSessionUser } from "@/lib/data/session";
 import { listTemplates } from "@/lib/data/templates";
@@ -294,7 +295,7 @@ async function BoardWorkspace({
   }
 
   const taskIds = tasks.map((t) => t.id);
-  const [{ data: groupRows }, { data: assigneeRows }, { data: commentRows }, logAndKnowledge] = await Promise.all([
+  const [{ data: groupRows }, { data: assigneeRows }, { data: commentRows }, logAndKnowledge, { data: boardRows }] = await Promise.all([
     supabase.from("task_groups").select("id, name, color, position").eq("project_id", projectId).order("position"),
     taskIds.length
       ? supabase.from("task_assignees").select("task_id, user_name").in("task_id", taskIds)
@@ -302,8 +303,22 @@ async function BoardWorkspace({
     taskIds.length
       ? supabase.from("comments").select("subject_id").eq("subject_type", "task").in("subject_id", taskIds)
       : Promise.resolve({ data: [] as { subject_id: string }[] }),
-    getProjectLogAndKnowledge(projectId)
+    getProjectLogAndKnowledge(projectId),
+    // Sin la migración 0083 la consulta falla y la vista sale vacía, no rota.
+    supabase.from("project_boards").select("id, title, task_id, updated_at, blocks").eq("project_id", projectId).order("updated_at", { ascending: false })
   ]);
+
+  const boards: ResumenBoard[] = (boardRows ?? []).map((b) => {
+    const bloques = sanearBloques(b.blocks);
+    return {
+      id: b.id,
+      titulo: b.title,
+      taskId: b.task_id,
+      actualizado: b.updated_at,
+      vistaPrevia: textoPlanoDelBoard(bloques, 200).replace(/\n{2,}/g, "\n"),
+      bloques: bloques.length
+    };
+  });
 
   const assigneesByTask = (assigneeRows ?? []).reduce<Record<string, string[]>>((acc, row) => {
     (acc[row.task_id] ??= []).push(row.user_name);
@@ -386,6 +401,7 @@ async function BoardWorkspace({
         today={today}
         yo={miPerfil?.name ?? null}
         notas={notas}
+        boards={boards}
         preferencias={leerPreferencias((await cookies()).get(cookiePreferencias(projectId))?.value)}
       />
     </>

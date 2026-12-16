@@ -19,7 +19,7 @@ export interface BoardGroup {
   position: number;
 }
 
-export type ExecutionView = "lista" | "board" | "kanban" | "table" | "timeline" | "hilo";
+export type ExecutionView = "lista" | "board" | "kanban" | "table" | "timeline" | "hilo" | "boards";
 
 export const VIEW_LABELS: Record<ExecutionView, { label: string }> = {
   lista: { label: "Lista" },
@@ -27,11 +27,12 @@ export const VIEW_LABELS: Record<ExecutionView, { label: string }> = {
   kanban: { label: "Tablero" },
   table: { label: "Tabla" },
   timeline: { label: "Calendario" },
-  hilo: { label: "Hilo" }
+  hilo: { label: "Hilo" },
+  boards: { label: "Boards" }
 };
 
 export function isExecutionView(value: string | undefined): value is ExecutionView {
-  return value === "lista" || value === "board" || value === "kanban" || value === "table" || value === "timeline" || value === "hilo";
+  return value === "lista" || value === "board" || value === "kanban" || value === "table" || value === "timeline" || value === "hilo" || value === "boards";
 }
 
 /**
@@ -45,7 +46,7 @@ export function isExecutionView(value: string | undefined): value is ExecutionVi
 // Rediseño: Lista, Tablero y Calendario (la línea de tiempo, para planear un
 // proyecto con fechas). Grupos y Tabla siguen existiendo para los enlaces
 // viejos (?view=), pero ya no se ofrecen.
-export const VIEWS_SIN_HILO: ExecutionView[] = ["lista", "kanban", "timeline"];
+export const VIEWS_SIN_HILO: ExecutionView[] = ["lista", "kanban", "timeline", "boards"];
 export const VIEWS_CON_HILO: ExecutionView[] = [...VIEWS_SIN_HILO, "hilo"];
 
 /** Destino de un arrastre: grupo y/o padre nuevos para la tarea movida. */
@@ -97,4 +98,15 @@ export interface BoardApi {
   moveTask: (taskId: string, target: MoveTarget, orderedIds: string[]) => void;
   openDetail: (taskId: string) => void;
   reportError: (message: string | null) => void;
+}
+
+/** Un board del proyecto, tal como lo lista la vista «Boards» (D-215). */
+export interface ResumenBoard {
+  id: string;
+  titulo: string;
+  taskId: string | null;
+  actualizado: string;
+  /** Primeras líneas de texto, para la tarjeta. */
+  vistaPrevia: string;
+  bloques: number;
 }
