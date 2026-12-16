@@ -708,6 +708,8 @@ html[data-theme="light"] .xr-sheet-root {
   background-size: 22px 22px;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  /* Un dedo desplaza; el pellizco es nuestro (no acerca toda la página). */
+  touch-action: pan-x pan-y;
 }
 .pz-marco[data-conectando] { cursor: crosshair; }
 .pz-lienzo { position: relative; }
