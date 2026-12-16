@@ -3,7 +3,6 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AppShell from "@/components/AppShell";
-import NotificationsBell from "@/components/NotificationsBell";
 import PushSetup from "@/components/PushSetup";
 import RitualGate from "@/components/ritual/RitualGate";
 import CentroEsqueleto from "@/components/centro-agente/CentroEsqueleto";
@@ -66,15 +65,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       userName={profile.name || "Usuario"}
       workspaceId={personalWorkspace?.id ?? null}
       chatCollapsed={chatCollapsed}
-      // Tras un límite de Suspense: la bandeja consulta en TODAS las pantallas
-      // y no puede retrasar el pintado de ninguna. `null` de fallback porque un
-      // esqueleto de campana parpadeando en cada navegación molesta más que
-      // esperar medio segundo a que aparezca.
-      bell={
-        <Suspense fallback={null}>
-          <NotificationsBell />
-        </Suspense>
-      }
+      // Sin campana: el Centro ya avisa de lo que importa, y una segunda
+      // bandeja arriba repetía lo mismo en otro sitio.
     >
       {children}
       {/*
@@ -89,7 +81,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         el único ancestro que las envuelve a todas — el mismo argumento que ya
         vale para CommandPalette.
 
-        Tras un límite de Suspense por la misma razón que la campana: consulta en
+        Tras un límite de Suspense: consulta en
         TODAS las pantallas y no puede retrasar el pintado de ninguna. Casi
         siempre devuelve `null`, que es el caso normal: nace apagado.
       */}

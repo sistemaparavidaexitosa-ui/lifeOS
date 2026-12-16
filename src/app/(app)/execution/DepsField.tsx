@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { setTaskDeps } from "./task-detail-actions";
-import { STATUS_META } from "./status-meta";
-import type { TaskStatus } from "@/lib/domain/types.ts";
+// Dependencias de una tarea, dentro de la hoja. Se ven las elegidas; «Elegir»
+// despliega el resto del proyecto. Se guarda en el mismo toque, como los
+// responsables (antes: casillas y un botón «Guardar dependencias»).
 
-interface DepCandidate {
-  id: string;
-  title: string;
-  status: string;
-}
+import { useEffect, useState } from "react";
+import type { TaskStatus } from "@/lib/domain/types.ts";
+import { setTaskDeps } from "./task-detail-actions";
+import { aviso } from "./ui/avisos";
+import { Chevron, IconoEstado, Marca } from "./ui/iconos";
+import { STATUS_META } from "./status-meta";
 
 export default function DepsField({
   taskId,
@@ -18,58 +18,57 @@ export default function DepsField({
   onSaved
 }: {
   taskId: string;
-  candidates: DepCandidate[];
+  candidates: { id: string; title: string; status: string }[];
   selected: string[];
   onSaved: () => void;
 }) {
-  const [checked, setChecked] = useState<string[]>(selected);
-  const [pending, startTransition] = useTransition();
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [elegidas, setElegidas] = useState<string[]>(selected);
+  const [abierto, setAbierto] = useState(false);
+  useEffect(() => setElegidas(selected), [selected]);
 
-  function toggleDep(id: string) {
-    setChecked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-    setSavedMsg(null);
+  async function alternar(id: string) {
+    const previo = elegidas;
+    const siguiente = previo.includes(id) ? previo.filter((x) => x !== id) : [...previo, id];
+    setElegidas(siguiente);
+    try {
+      await setTaskDeps(taskId, siguiente);
+      onSaved();
+    } catch (e) {
+      setElegidas(previo);
+      aviso({ tono: "error", mensaje: "No se guardaron las dependencias", detalle: e instanceof Error ? e.message : undefined });
+    }
   }
 
+  const visibles = abierto ? candidates : candidates.filter((c) => elegidas.includes(c.id));
+
   return (
-    <div className="card" style={{ background: "var(--surface)", marginTop: 8 }}>
-      <b className="text-sm">Dependencias</b>
-      <div className="text-xs" style={{ color: "var(--muted)", margin: "4px 0 8px" }}>
-        No se puede completar esta tarea mientras alguna dependencia siga abierta.
-      </div>
-      {candidates.length === 0 && (
-        <div className="text-xs" style={{ color: "var(--muted)" }}>
-          No hay otras tareas en este proyecto.
-        </div>
-      )}
-      {candidates.map((t) => (
-        <label key={t.id} className="row sm" style={{ margin: "4px 0", display: "flex", gap: 8, alignItems: "center" }}>
-          <input type="checkbox" checked={checked.includes(t.id)} onChange={() => toggleDep(t.id)} style={{ width: "auto" }} />
-          <span>
-            {t.title} <span style={{ color: "var(--muted)" }}>({STATUS_META[t.status as TaskStatus]?.label ?? t.status})</span>
-          </span>
-        </label>
-      ))}
-      <div className="row wrap" style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center" }}>
-        <button
-          className="btn-ghost btn-sm"
-          disabled={pending}
-          onClick={() =>
-            startTransition(async () => {
-              await setTaskDeps(taskId, checked);
-              setSavedMsg("Dependencias guardadas");
-              onSaved();
-            })
-          }
-        >
-          {pending ? "…" : "Guardar dependencias"}
-        </button>
-        {savedMsg && (
-          <span className="chip ok" style={{ fontSize: 11 }}>
-            {savedMsg}
-          </span>
-        )}
-      </div>
-    </div>
+    <>
+      <h3 className="xr-etiqueta">
+        Depende de
+        {elegidas.length > 0 && <span className="xr-etiqueta-cuenta">{elegidas.length}</span>}
+      </h3>
+      <ul className="xr-ajustes">
+        {visibles.map((t) => {
+          const activo = elegidas.includes(t.id);
+          const estado = (STATUS_META[t.status as TaskStatus] ? t.status : "Pending") as TaskStatus;
+          return (
+            <li key={t.id}>
+              <button type="button" className="xr-ajuste" aria-pressed={activo} onClick={() => void alternar(t.id)}>
+                <IconoEstado estado={estado} size={16} />
+                <span className="xr-ajuste-texto">{t.title}</span>
+                {activo && <Marca />}
+              </button>
+            </li>
+          );
+        })}
+        <li>
+          <button type="button" className="xr-ajuste xr-ajuste-suave" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto}>
+            <span className="xr-ajuste-texto">{abierto ? "Listo" : elegidas.length ? "Cambiar" : "Elegir tareas de las que depende"}</span>
+            <Chevron abierto={abierto} />
+          </button>
+        </li>
+      </ul>
+      <p className="xr-ayuda">No se puede completar mientras alguna siga abierta.</p>
+    </>
   );
 }

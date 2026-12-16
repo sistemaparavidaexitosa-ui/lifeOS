@@ -415,3 +415,18 @@ test("round-trip: el árbol es un punto fijo para todo el corpus", () => {
     );
   }
 });
+
+test("parseNote: los renglones vacíos entre líneas sobreviven a guardar y volver a abrir", () => {
+  const P = (t: string) => ({ kind: "paragraph" as const, content: [{ kind: "text" as const, text: t }] });
+  for (const bloques of [
+    [P("uno"), P(""), P("dos")],
+    [P("uno"), P(""), P(""), P("dos")],
+    [P(""), P("uno")],
+    [P("uno"), P("")]
+  ]) {
+    const cuerpo = serializeNote(bloques);
+    assert.deepStrictEqual(parseNote(cuerpo), bloques);
+  }
+  // Lo guardado antes (una sola línea en blanco entre bloques) no cambia.
+  assert.strictEqual(parseNote("uno\n\ndos").length, 2);
+});

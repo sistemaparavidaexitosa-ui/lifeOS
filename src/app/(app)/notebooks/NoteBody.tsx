@@ -88,6 +88,8 @@ export default function NoteBody({ body }: { body: string }) {
               </div>
             );
           default:
+            // Un renglón vacío a propósito ocupa su alto, como en el editor.
+            if (block.content.every((part) => !part.text)) return <p key={i} aria-hidden><br /></p>;
             return <p key={i}>{renderInline(block.content)}</p>;
         }
       })}

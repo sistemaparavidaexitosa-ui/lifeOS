@@ -13,7 +13,10 @@
 //   - tocar el círculo avanza un paso (Sin empezar → Trabajando → Hecho);
 //   - deslizar la fila a la derecha hace lo mismo con el pulgar;
 //   - deslizarla a la izquierda abre «Añadir subtarea» debajo de ella;
-//   - mantener el círculo (o clic derecho) abre todos los estados posibles.
+//   - mantener el círculo (o clic derecho) abre todos los estados posibles;
+//   - mantener la fila y arrastrarla la mueve: arriba/abajo de sitio, a los
+//     lados de nivel (subtarea de la de arriba, o de vuelta a principal).
+//     Funciona igual con el dedo y con el ratón (ui/useArrastre.ts).
 // Cada cambio deja un aviso con «Deshacer» y la fila se queda en su sitio
 // hasta que se guarda (ver `retenidas` en board-types.ts).
 //
@@ -39,8 +42,12 @@ import {
 } from "@/lib/domain/execution/arbol.ts";
 import type { TaskStatus } from "@/lib/domain/types.ts";
 import { STATUS_META, TASK_TRANSITIONS } from "./status-meta";
+import { destinoAlSoltar, type FilaVisible } from "@/lib/domain/execution/arrastre.ts";
 import type { BoardApi, BoardTask } from "./board-types";
 import CapturaRapida from "./ui/CapturaRapida";
+import { acabaDeArrastrar, arrastreGlobal, useArrastre } from "./ui/useArrastre";
+import { aviso } from "./ui/avisos";
+import type { CreatedTaskRow } from "./actions";
 import { Chevron, IconoEstado, IconoPrioridad } from "./ui/iconos";
 
 const TITULO_SECCION: Record<ClaveSeccion, string> = {
@@ -110,6 +117,75 @@ export default function LinearList({
 
   const filtrando = Boolean(coincide);
 
+  // Lo recién creado o movido brilla un momento: así se ve que el toque contó
+  // y dónde quedó. Antes una subtarea nueva aparecía sin más y se dudaba de si
+  // se había guardado.
+  const [nuevas, setNuevas] = useState<Set<string>>(new Set());
+  function resaltar(id: string) {
+    setNuevas((s) => new Set(s).add(id));
+    window.setTimeout(
+      () =>
+        setNuevas((s) => {
+          const c = new Set(s);
+          c.delete(id);
+          return c;
+        }),
+      1800
+    );
+  }
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const listaRef = useRef<HTMLDivElement>(null);
+
+  function creada(t: CreatedTaskRow, raiz: boolean) {
+    api.taskCreated(t);
+    resaltar(t.id);
+    if (!raiz) return;
+    // La principal nueva va al final de la lista, quizá fuera de la vista.
+    window.requestAnimationFrame(() => {
+      const fila = listaRef.current?.querySelector<HTMLElement>(`.xr-fila[data-tarea="${CSS.escape(t.id)}"]`);
+      const r = fila?.getBoundingClientRect();
+      if (r && r.top >= 0 && r.bottom <= window.innerHeight - 90) return;
+      aviso({
+        id: "tarea-creada",
+        mensaje: "Tarea añadida al final",
+        detalle: t.title,
+        accion: fila ? { etiqueta: "Ver", alPulsar: () => fila.scrollIntoView({ behavior: "smooth", block: "center" }) } : undefined
+      });
+    });
+  }
+
+  // ── Arrastrar para mover de sitio y de nivel ──────────────────────────
+  function soltar(id: string, prev: FilaVisible | null, nivel: number) {
+    const destino = destinoAlSoltar(tasks, id, prev, nivel);
+    if (!destino) return;
+    const movida = tasks.find((t) => t.id === id);
+    if (!movida) return;
+    const antes = {
+      parentTaskId: movida.parentTaskId,
+      groupId: movida.groupId,
+      orden: tasks
+        .filter((t) => (movida.parentTaskId ? t.parentTaskId === movida.parentTaskId : !t.parentTaskId && t.groupId === movida.groupId))
+        .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+        .map((t) => t.id)
+    };
+    api.moveTask(id, { groupId: destino.groupId, parentTaskId: destino.parentTaskId }, destino.orden);
+    if (destino.parentTaskId) desplegar(destino.parentTaskId);
+    resaltar(id);
+    const cambioDeNivel = destino.parentTaskId !== movida.parentTaskId;
+    const padre = destino.parentTaskId ? tasks.find((t) => t.id === destino.parentTaskId) : null;
+    aviso({
+      id: "tarea-movida",
+      mensaje: !cambioDeNivel ? "Movida" : padre ? `Dentro de «${padre.title}»` : "Ya es tarea principal",
+      detalle: movida.title,
+      accion: {
+        etiqueta: "Deshacer",
+        alPulsar: () => apiRef.current.moveTask(id, { groupId: antes.groupId, parentTaskId: antes.parentTaskId }, antes.orden)
+      }
+    });
+  }
+  const arrastrar = useArrastre({ contenedor: listaRef, habilitado: presentacion.agrupar === "principal", alSoltar: soltar });
+
   function agregar(id: string) {
     // Todo dentro del mismo toque: si el foco llega en un efecto posterior,
     // Safari en el iPhone no abre el teclado.
@@ -121,7 +197,7 @@ export default function LinearList({
   }
 
   const indice = { n: 0 };
-  const ctx: Ctx = { api, plegados, alternarPlegado, agregar, agregandoEn, setAgregandoEn, filtrando, indice };
+  const ctx: Ctx = { api, plegados, alternarPlegado, agregar, agregandoEn, setAgregandoEn, filtrando, indice, nuevas, creada, arrastrar };
 
   const captura = (
     <CapturaRapida
@@ -129,7 +205,7 @@ export default function LinearList({
       groupId={api.groups[0]?.id ?? null}
       today={api.today}
       placeholder="Nueva tarea · «mañana alta»"
-      onCreated={api.taskCreated}
+      onCreated={(t) => creada(t, true)}
     />
   );
 
@@ -171,7 +247,7 @@ export default function LinearList({
   }
 
   return (
-    <div className="xr-lista" data-entrando={entrando || undefined}>
+    <div className="xr-lista" ref={listaRef} data-entrando={entrando || undefined}>
       {captura}
       <Arbol tasks={tasks} presentacion={presentacion} coincide={coincide} estadoDe={estadoDe} ctx={ctx} vacio={vacio} />
     </div>
@@ -188,6 +264,9 @@ interface Ctx {
   filtrando: boolean;
   /** Contador de filas para la cascada de entrada (se reinicia en cada render). */
   indice: { n: number };
+  nuevas: Set<string>;
+  creada: (t: CreatedTaskRow, raiz: boolean) => void;
+  arrastrar: (e: React.PointerEvent, id: string, nivel: number) => void;
 }
 
 function Arbol({
@@ -267,6 +346,8 @@ function Rama({ n, ctx }: { n: Nodo<BoardTask>; ctx: Ctx }) {
         masHondas={n.masHondas}
         plegable={tieneHijas ? { plegado, alternar: () => ctx.alternarPlegado(id) } : null}
         onAgregar={puedeTenerHijas ? () => ctx.agregar(id) : null}
+        nueva={ctx.nuevas.has(id)}
+        onArrastrar={(e) => ctx.arrastrar(e, id, n.nivel)}
       />
       {abierta && (
         <ul className="xr-rama" style={{ "--nivel": n.nivel + 1 } as React.CSSProperties}>
@@ -299,7 +380,7 @@ function Rama({ n, ctx }: { n: Nodo<BoardTask>; ctx: Ctx }) {
                 parentTaskId={id}
                 today={ctx.api.today}
                 placeholder="Añadir subtarea"
-                onCreated={ctx.api.taskCreated}
+                onCreated={(t) => ctx.creada(t, false)}
                 alSalirVacio={agregando ? () => ctx.setAgregandoEn(null) : undefined}
               />
             </li>
@@ -405,7 +486,9 @@ function Fila({
   contexto,
   masHondas,
   plegable,
-  onAgregar
+  onAgregar,
+  nueva = false,
+  onArrastrar
 }: {
   t: BoardTask;
   api: BoardApi;
@@ -419,6 +502,9 @@ function Fila({
   masHondas: number;
   plegable: { plegado: boolean; alternar: () => void } | null;
   onAgregar: (() => void) | null;
+  nueva?: boolean;
+  /** Solo en el árbol: mantener la fila y arrastrarla. */
+  onArrastrar?: (e: React.PointerEvent) => void;
 }) {
   const cerrada = t.status === "Completed" || t.status === "Cancelled";
   const vencida = Boolean(t.due && t.due < api.today && !cerrada);
@@ -444,6 +530,8 @@ function Fila({
       data-recien={retenida || undefined}
       data-contexto={contexto !== null || undefined}
       data-nivel={nivel}
+      data-tarea={t.id}
+      data-nueva={nueva || undefined}
       style={{ "--i": Math.min(indice, 12), "--nivel": nivel } as React.CSSProperties}
     >
       {siguiente && (
@@ -458,9 +546,17 @@ function Fila({
           <IconPlus width={18} height={18} />
         </span>
       )}
-      <div className="xr-fila-cuerpo" ref={deslizar.ref} {...deslizar.handlers}>
+      <div
+        className="xr-fila-cuerpo"
+        ref={deslizar.ref}
+        {...deslizar.handlers}
+        onPointerDown={(e) => {
+          deslizar.handlers.onPointerDown(e);
+          onArrastrar?.(e);
+        }}
+      >
         <BotonEstado t={t} api={api} recien={retenida} />
-        <button type="button" className="xr-fila-titulo" onClick={() => !deslizar.acabaDeDeslizar() && api.openDetail(t.id)}>
+        <button type="button" className="xr-fila-titulo" onClick={() => !deslizar.acabaDeDeslizar() && !acabaDeArrastrar() && api.openDetail(t.id)}>
           {padre && <span className="xr-padre">{padre} ›</span>}
           <span className="xr-titulo-texto">{t.title}</span>
         </button>
@@ -648,6 +744,14 @@ function useDeslizar(alDerecha: (() => void) | null, alIzquierda: (() => void) |
       const g = gesto.current;
       const el = ref.current;
       if (!g || e.pointerId !== g.id || !el) return;
+      // Mantener y arrastrar manda: la fila ya no se desliza.
+      if (arrastreGlobal.activo) {
+        gesto.current = null;
+        el.style.transition = "";
+        el.style.transform = "";
+        el.parentElement?.removeAttribute("data-deslizando");
+        return;
+      }
       const dx = e.clientX - g.x;
       const dy = e.clientY - g.y;
       if (g.horizontal === null) {

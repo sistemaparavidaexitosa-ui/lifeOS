@@ -3489,6 +3489,126 @@ textarea:focus {
   min-width: 0;
 }
 
+/* ── Herramientas de la nota (D-214) ──────────────────────────────────────
+   Fijas sobre la barra de navegación, como la de Notas del iPhone. En
+   pantallas táctiles se esconden mientras el teclado está arriba: anclarlas
+   al teclado falló cinco veces (D-156). Con ratón, siempre a la vista. */
+.nb-editor { padding-bottom: 76px; }
+.nb-herramientas {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--bottomnav-total) + 10px);
+  transform: translateX(-50%);
+  z-index: var(--z-toolbar);
+  width: min(calc(100% - 24px), 460px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 180ms ease, transform 220ms var(--ease-out);
+}
+@media (pointer: coarse) {
+  .nb-herramientas[data-escribiendo] {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+    pointer-events: none;
+  }
+}
+.nb-ht-barra,
+.nb-ht-panel {
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.18);
+}
+.nb-ht-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  height: 52px;
+  padding: 0 8px;
+}
+.nb-ht-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  animation: nb-ht-sube 200ms var(--ease-out);
+}
+@keyframes nb-ht-sube {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+.nb-ht-estilos {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.nb-ht-estilos::-webkit-scrollbar { display: none; }
+.nb-ht-estilo {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.nb-ht-estilo[aria-pressed="true"] { background: var(--primary-bg); color: var(--primary-fg); }
+.nb-ht-titulo { font-size: 19px; font-weight: 700; }
+.nb-ht-encabezado { font-size: 17px; font-weight: 700; }
+.nb-ht-sub { font-weight: 600; }
+.nb-ht-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+.nb-ht-cita { font-style: italic; }
+.nb-ht-fila { display: flex; gap: 8px; }
+.nb-ht-grupo {
+  flex: 1;
+  display: flex;
+  justify-content: space-around;
+  border-radius: 12px;
+  background: var(--surface2);
+  padding: 2px;
+}
+.nb-ht-btn {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 17px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms var(--ease-out), background-color 150ms ease;
+}
+.nb-ht-btn:active:not(:disabled) { transform: scale(0.92); }
+.nb-ht-btn[aria-pressed="true"] { background: var(--surface2); color: var(--accent, var(--text)); }
+.nb-ht-grupo .nb-ht-btn[aria-pressed="true"] { background: var(--surface); }
+.nb-ht-btn:disabled { opacity: 0.3; cursor: default; }
+.nb-ht-aa { font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
+.nb-ht-bold { font-weight: 800; }
+.nb-ht-italic { font-style: italic; font-family: Georgia, serif; }
+.nb-ht-underline { text-decoration: underline; }
+.nb-ht-strike { text-decoration: line-through; }
+.nb-ht-sep { width: 1px; height: 22px; background: var(--line); flex: none; }
+@media (hover: hover) and (pointer: fine) {
+  .nb-ht-btn:hover:not(:disabled),
+  .nb-ht-estilo:hover:not([aria-pressed="true"]) { background: var(--surface2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nb-herramientas, .nb-ht-panel { transition: none; animation: none; }
+}
+
 
 /* ===========================================================================
    EXECUTION GRAPH

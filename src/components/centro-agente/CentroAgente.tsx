@@ -46,7 +46,11 @@ function turnoHoy(screen: Screen | null): Turno {
 function estadoInicial(i: InicioCentro) {
   const guardados = (i.ia?.hilo ?? []) as unknown as MensajeIa[];
   return {
-    hilo: [turnoHoy(i.screen), ...guardados.map((m) => ({ id: m.id, rol: m.rol, texto: m.texto, secciones: m.secciones }))] as Turno[],
+    hilo: [turnoHoy(i.screen)] as Turno[],
+    // La conversación de antes no se pinta al abrir: el Centro abre limpio,
+    // con «Hoy». Se guarda aparte y se ve solo con «Historial». El modelo sí
+    // la sigue recibiendo, para no perder el hilo de lo hablado.
+    anteriores: guardados.map((m) => ({ id: m.id, rol: m.rol, texto: m.texto, secciones: m.secciones })) as Turno[],
     extras: Object.fromEntries(guardados.map((m) => [m.id, { tipo: m.tipo, acciones: m.acciones, propuestas: m.propuestas }])) as Record<string, ExtraIa>,
     tarjetas: (i.ia?.tarjetas ?? []) as AnySection[],
     ia: Boolean(i.ia),
@@ -104,6 +108,7 @@ export default function CentroAgente({
 }) {
   const [arranque] = useState(() => (inicial ? estadoInicial(inicial) : null));
   const [hilo, setHilo] = useState<Turno[]>(() => arranque?.hilo ?? []);
+  const [anteriores, setAnteriores] = useState<Turno[]>(() => arranque?.anteriores ?? []);
   const [cargandoHoy, setCargandoHoy] = useState(!arranque);
   const [pensando, setPensando] = useState(false);
   const [chips, setChips] = useState<{ id: string; texto: string }[]>(() => arranque?.chips ?? []);
@@ -140,6 +145,7 @@ export default function CentroAgente({
         // «Hoy» y lo guardado van PRIMERO, sin borrar lo que la persona haya
         // escrito mientras tanto.
         setHilo((h) => [...e.hilo, ...h.filter((t) => t.id !== "hoy")]);
+        setAnteriores(e.anteriores);
       });
     return () => {
       vivo = false;
@@ -215,7 +221,7 @@ export default function CentroAgente({
     if (enVuelo.current) return;
     enVuelo.current = true;
     const pregunta: Turno = { id: `p${Date.now()}`, rol: "persona", texto, secciones: [] };
-    const historial = historialParaModelo(hilo);
+    const historial = historialParaModelo([...anteriores, ...hilo.filter((t) => t.id !== "hoy")]);
     setHilo((h) => agregar(h, pregunta));
     setPensando(true);
     try {
@@ -268,9 +274,16 @@ export default function CentroAgente({
             </span>
             LifeOS
           </span>
-          {ia && (
-            <button type="button" className="ia-boton" onClick={() => setHistorialAbierto((v) => !v)} aria-expanded={historialAbierto}>
-              Historial
+          {(ia || anteriores.length > 0) && (
+            <button
+              type="button"
+              className="ia-boton"
+              onClick={() => {
+                setHistorialAbierto((v) => !v);
+                shellRef.current?.querySelector(".ag-hilo")?.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              aria-expanded={historialAbierto}>
+              {historialAbierto ? "Ocultar historial" : "Historial"}
             </button>
           )}
           <button className="ag-cerrar" onClick={onCerrar} aria-label="Cerrar el centro">
@@ -284,9 +297,16 @@ export default function CentroAgente({
               <BloquesEsqueleto />
             </div>
           )}
-          {historialAbierto && <HistorialIa onCerrar={() => setHistorialAbierto(false)} />}
+          {historialAbierto && (
+            <>
+              {ia && <HistorialIa onCerrar={() => setHistorialAbierto(false)} />}
+              <p className="ia-historial-sub ag-historial-titulo">
+                {anteriores.length ? "Conversación anterior" : "Todavía no hay conversación anterior."}
+              </p>
+            </>
+          )}
           {!hilo.some((t) => t.id === "hoy") && <TarjetasFijadas tarjetas={tarjetas} onIrA={onIrA} onQuitada={(id) => setTarjetas((ts) => ts.filter((x) => x.id !== id))} />}
-          {hilo.map((t) =>
+          {(historialAbierto ? [...anteriores, ...hilo] : hilo).map((t) =>
             t.rol === "persona" ? (
               <p key={t.id} className="ag-burbuja">
                 {/* D-205: la marca `#<uuid>` de una opción elegida es para el intérprete, no para leerla. */}

@@ -130,3 +130,13 @@ export function Chevron({ abierto }: { abierto: boolean }) {
     </svg>
   );
 }
+
+/** La marca de «elegido» de una fila de ajustes, como la del iPhone. */
+export function Marca() {
+  return (
+    <svg className="xr-marca" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
