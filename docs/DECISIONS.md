@@ -4372,3 +4372,32 @@ implementa:
   - **Vista «Boards»** en el proyecto (tarjetas); el selector de vistas se
     desliza de lado si no cabe junto a la lupa. Paleta de gráficas: la
     categórica validada (8 tonos, orden fijo), clara al imprimir.
+- **D-216 · Boards: imágenes de la galería y pizarra con flechas.**
+  (2026-12-16) Pedido: «imágenes desde galería y el tamaño se ajusta; flechas
+  y bloques como un Whiteboard y OneNote». La persona eligió la opción 1: la
+  página sigue siendo de bloques y se añade un bloque **Pizarra** (lienzo
+  libre); no todo el board libre, ni dos tipos de board.
+  - **Imágenes.** Bucket privado `board-images` (0084), ruta
+    `{board_id}/{archivo}`, acceso heredado del board (pgTAP 0053). El
+    navegador re-codifica cada foto (≤ 2000 px, WebP o JPEG sobre blanco en
+    Safari) antes de subir: nada de HEIC ni SVG en el bucket. Se ven con URL
+    firmada (12 h): el servidor firma todas al abrir el board; lo recién
+    subido se ve desde memoria mientras llega la suya. `img-src` admite SOLO
+    nuestro host de Supabase. Bloque «Imagen»: ancho en % de la página
+    (tiradores a los lados o 25/50/75/100 %) y pie de foto. Borrar el board
+    borra sus fotos; quitar un bloque no (para que «Deshacer» funcione).
+  - **Pizarra.** Coordenadas lógicas de 1000 de ancho, pintadas con zoom
+    (ajuste al ancho, mínimo 60 % al editar; ±, pellizco y pantalla completa,
+    que va en un portal a `<body>` porque un ancestro con `transform`
+    atrapaba el `fixed`). Cajas, redondeadas, óvalos, rombos, notas, textos
+    e imágenes; colores de la paleta validada. Flechas de borde a borde
+    (`extremosDeFlecha`, puro y probado) que siguen a los elementos; se crean
+    arrastrando el conector o con «Flecha →» y tocando el destino; punta,
+    doble punta o línea, y etiqueta. Lo nuevo nace en un hueco libre cerca
+    del centro visible. Mover y redimensionar viven en un borrador y se
+    entregan al soltar: un guardado por gesto.
+  - **IA.** Puede proponer una pizarra (diagrama de flujo, mapa, proceso)
+    con elementos y flechas; lo que llegue sin coordenadas se acomoda en
+    rejilla. Nunca imágenes.
+  - **Exportar.** El PDF las incluye; Excel/CSV cuentan la pizarra como
+    texto (elementos y «A → B»).

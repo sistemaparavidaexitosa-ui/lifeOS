@@ -174,3 +174,93 @@ test("xlsx: el archivo es un zip que se abre y trae las hojas", (t) => {
   assert.match(hoja2, /<c r="B2"><v>1200<\/v><\/c>/);
   assert.match(hoja2, /Dicho &quot;así&quot;/);
 });
+
+// ── D-216: imágenes y pizarra ────────────────────────────────────────────────
+
+import { extremosDeFlecha, puntoDeBorde, elementoNuevo, ANCHO_PIZARRA } from "../../src/lib/domain/execution/board-bloques.ts";
+
+const RUTA = "50d5a7b3-bf76-49da-a128-45b0ce23f301/foto-1.jpg";
+
+test("imagen: solo con una ruta del bucket; ancho y proporción acotados", () => {
+  const [ok, ...resto] = sanearBloques(
+    [
+      { tipo: "imagen", ruta: RUTA, ancho: 500, proporcion: 0, pie: "Fachada" },
+      { tipo: "imagen", ruta: "https://otro.sitio/x.png" },
+      { tipo: "imagen", ruta: "../../etc/passwd" }
+    ],
+    id
+  );
+  assert.equal(resto.length, 0);
+  assert.deepEqual(ok, { id: ok.id, tipo: "imagen", ruta: RUTA, ancho: 100, proporcion: 0.1, pie: "Fachada" });
+});
+
+test("pizarra: flechas solo entre elementos que existen, sin repetir ni a sí mismos", () => {
+  const [p] = sanearBloques(
+    [
+      {
+        tipo: "pizarra",
+        elementos: [
+          { id: "a", forma: "caja", x: 10, y: 10, texto: "Inicio" },
+          { id: "b", forma: "rombo", x: 400, y: 10, texto: "¿Sí?" },
+          { id: "c", forma: "imagen", x: 0, y: 0 }
+        ],
+        flechas: [
+          { de: "a", a: "b" },
+          { de: "a", a: "b" },
+          { de: "a", a: "a" },
+          { de: "a", a: "zzz" },
+          { de: "b", a: "a", punta: "ambas", texto: "no" }
+        ]
+      }
+    ],
+    id
+  );
+  assert.equal(p.tipo, "pizarra");
+  if (p.tipo !== "pizarra") return;
+  assert.deepEqual(p.elementos.map((e) => e.id), ["a", "b"]); // la imagen sin ruta no entra
+  assert.deepEqual(p.flechas.map((f) => [f.de, f.a, f.punta]), [["a", "b", "fin"], ["b", "a", "ambas"]]);
+});
+
+test("pizarra: lo que llega sin coordenadas se acomoda en rejilla, dentro del ancho", () => {
+  const [p] = sanearBloques([{ tipo: "pizarra", elementos: [{ texto: "1" }, { texto: "2" }, { texto: "3" }, { texto: "4" }] }], id);
+  if (p.tipo !== "pizarra") throw new Error("no es pizarra");
+  const [e1, e2, , e4] = p.elementos;
+  assert.ok(e1 && e2 && e4);
+  assert.equal(e1.y, e2.y);
+  assert.ok(e4.y > e1.y);
+  assert.ok(p.elementos.every((e) => e.x >= 0 && e.x + e.w <= ANCHO_PIZARRA));
+  assert.ok(p.alto >= e4.y + e4.h);
+});
+
+test("pizarra: coordenadas fuera de la hoja se recortan", () => {
+  const [p] = sanearBloques([{ tipo: "pizarra", alto: 99999, elementos: [{ id: "x", x: 5000, y: -20, w: 300, h: 100 }] }], id);
+  if (p.tipo !== "pizarra") throw new Error("no es pizarra");
+  assert.equal(p.elementos[0]?.x, ANCHO_PIZARRA - 300);
+  assert.equal(p.elementos[0]?.y, 0);
+  assert.equal(p.alto, 2400);
+});
+
+test("puntoDeBorde: rectángulo, elipse y rombo", () => {
+  const caja = { ...elementoNuevo("caja", 0, 0, "c"), w: 200, h: 100 };
+  assert.deepEqual(puntoDeBorde(caja, 1000, 50), { x: 200, y: 50 });
+  assert.deepEqual(puntoDeBorde(caja, 100, -500), { x: 100, y: 0 });
+  const elipse = { ...caja, forma: "elipse" as const };
+  const p = puntoDeBorde(elipse, 100 + 70, 50 + 35);
+  assert.ok(Math.abs(((p.x - 100) / 100) ** 2 + ((p.y - 50) / 50) ** 2 - 1) < 1e-9);
+  const rombo = { ...caja, forma: "rombo" as const };
+  assert.deepEqual(puntoDeBorde(rombo, 1000, 50), { x: 200, y: 50 });
+});
+
+test("extremosDeFlecha: de borde a borde", () => {
+  const a = { ...elementoNuevo("caja", 0, 0, "a"), w: 100, h: 100 };
+  const b = { ...elementoNuevo("caja", 300, 0, "b"), w: 100, h: 100 };
+  assert.deepEqual(extremosDeFlecha(a, b), { x1: 100, y1: 50, x2: 300, y2: 50 });
+});
+
+test("textoPlano: la pizarra se cuenta con sus conexiones", () => {
+  const [p] = sanearBloques(
+    [{ tipo: "pizarra", titulo: "Flujo", elementos: [{ id: "a", texto: "Pedir", x: 0, y: 0 }, { id: "b", texto: "Pagar", x: 300, y: 0 }], flechas: [{ de: "a", a: "b" }] }],
+    id
+  );
+  assert.equal(boardACsv([p!]).slice(1), ["Contenido", "[Pizarra: Flujo]", "- Pedir", "- Pagar", "Pedir → Pagar"].join("\r\n"));
+});

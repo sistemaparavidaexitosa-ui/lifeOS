@@ -91,6 +91,10 @@ export async function guardarBoard(input: { id: string; titulo: string; bloques:
 export async function borrarBoard(id: string): Promise<{ ok: boolean; reason?: string; projectId?: string }> {
   if (!uuid.safeParse(id).success) return { ok: false, reason: "Board inválido." };
   const supabase = await createClient();
+  // Las fotos del board, antes que el board: las políticas del bucket miran
+  // el board para dejar borrar, y sin él ya no se podría.
+  const { data: archivos } = await supabase.storage.from("board-images").list(id, { limit: 1000 });
+  if (archivos?.length) await supabase.storage.from("board-images").remove(archivos.map((a) => `${id}/${a.name}`));
   const { data, error } = await supabase.from("project_boards").delete().eq("id", id).select("project_id").maybeSingle();
   if (error || !data) return { ok: false, reason: "No se pudo borrar el board." };
   revalidatePath("/execution");
@@ -114,13 +118,44 @@ const ESQUEMA: GeminiSchema = {
       items: {
         type: "OBJECT",
         properties: {
-          tipo: { type: "STRING", enum: ["titulo", "subtitulo", "texto", "lista", "numerada", "tareas", "cita", "aviso", "separador", "tabla", "grafica"] },
+          tipo: { type: "STRING", enum: ["titulo", "subtitulo", "texto", "lista", "numerada", "tareas", "cita", "aviso", "separador", "tabla", "grafica", "pizarra"] },
           texto: { type: "STRING", description: "Solo titulo/subtitulo/texto/cita/aviso" },
           items: { type: "ARRAY", items: { type: "STRING", description: "Solo lista/numerada/tareas" } },
           titulo: { type: "STRING", description: "Solo tabla/grafica" },
           forma: { type: "STRING", enum: ["barras", "lineas", "area", "pastel"] },
           columnas: { type: "ARRAY", items: { type: "STRING", description: "Encabezados; en grafica la 1ª es la etiqueta" } },
-          filas: { type: "ARRAY", items: { type: "ARRAY", items: { type: "STRING", description: "Una celda" } } }
+          filas: { type: "ARRAY", items: { type: "ARRAY", items: { type: "STRING", description: "Una celda" } } },
+          alto: { type: "NUMBER", description: "Solo pizarra: alto del lienzo" },
+          elementos: {
+            type: "ARRAY",
+            description: "Solo pizarra",
+            items: {
+              type: "OBJECT",
+              properties: {
+                id: { type: "STRING" },
+                forma: { type: "STRING", enum: ["caja", "redonda", "elipse", "rombo", "nota", "texto"] },
+                texto: { type: "STRING" },
+                x: { type: "NUMBER" },
+                y: { type: "NUMBER" },
+                w: { type: "NUMBER" },
+                h: { type: "NUMBER" },
+                color: { type: "STRING", enum: ["neutro", "amarillo", "verde", "azul", "rosa", "morado", "naranja"] }
+              }
+            }
+          },
+          flechas: {
+            type: "ARRAY",
+            description: "Solo pizarra",
+            items: {
+              type: "OBJECT",
+              properties: {
+                de: { type: "STRING", description: "id del elemento de origen" },
+                a: { type: "STRING", description: "id del elemento de destino" },
+                punta: { type: "STRING", enum: ["fin", "ambas", "ninguna"] },
+                texto: { type: "STRING", description: "Etiqueta corta o vacío" }
+              }
+            }
+          }
         }
       }
     }
@@ -135,6 +170,7 @@ Tipos de bloque:
 - lista (viñetas), numerada (pasos en orden), tareas (casillas por hacer) → usan "items" (un texto por elemento).
 - separador → sin campos.
 - tabla → "titulo", "columnas" (encabezados) y "filas" (cada fila con tantas celdas como columnas, todas texto).
+- pizarra → un diagrama libre (flujo, mapa mental, organigrama, proceso): "titulo", "alto", "elementos" y "flechas". Cada elemento: "id" corto, "forma" (caja | redonda | elipse | rombo para decisiones | nota | texto), "texto" breve, posición "x","y" y tamaño "w","h" en un lienzo de 1000 de ancho (cajas de ~200×90, deja ~80 de separación), "color" opcional. Cada flecha: "de" y "a" con ids de elementos, "punta" (fin | ambas | ninguna) y "texto" opcional (p. ej. "sí"/"no"). Acomoda el diagrama de arriba abajo o de izquierda a derecha sin encimar elementos; "alto" = lo que ocupe + 40.
 - grafica → "titulo", "forma" (barras | lineas | area | pastel), "columnas" y "filas". La PRIMERA columna es la etiqueta (categoría o periodo) y cada columna siguiente es una serie NUMÉRICA: escribe solo números en esas celdas, sin unidades (pon la unidad en el encabezado, p. ej. "Monto (MXN)"). Máximo 6 series; pastel solo con una serie.
 
 Reglas:
@@ -189,7 +225,8 @@ export async function pedirBloquesIa(input: { boardId: string; pedido: string; i
     maxTokens: 6000,
     validate: (raw) => {
       const lista = raw && typeof raw === "object" ? (raw as { bloques?: unknown }).bloques : null;
-      const bloques = sanearBloques(lista);
+      // Las imágenes solo las sube la persona: la IA no puede apuntar a una ruta.
+      const bloques = sanearBloques(lista).filter((b) => b.tipo !== "imagen");
       return bloques.length ? { ok: true, value: bloques } : { ok: false, reason: "La IA no devolvió nada que se pueda insertar." };
     },
     ...(p.data.investigar

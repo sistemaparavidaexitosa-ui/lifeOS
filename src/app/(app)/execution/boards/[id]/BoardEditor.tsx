@@ -19,21 +19,32 @@ import {
   nuevoId,
   NOMBRE_TIPO,
   type Bloque,
-  type TipoBloque
+  type TipoBloque,
+  type TipoCreable
 } from "@/lib/domain/execution/board-bloques.ts";
 import { crearXlsx } from "@/lib/domain/export/xlsx.ts";
 import { borrarBoard, guardarBoard, pedirBloquesIa } from "../../boards-actions";
 import Sheet from "../../ui/Sheet";
-import Avisos, { aviso } from "../../ui/avisos";
+import Avisos, { aviso, cerrarAviso } from "../../ui/avisos";
 import { BloqueVista, IconoTipo, type Foco } from "./Bloques";
+import { ProveedorImagenes, useImagenes } from "./imagenes";
 
 type EstadoGuardado = "guardado" | "pendiente" | "guardando" | "error" | "conflicto";
 
 const ESPERA_MS = 800;
 
-const TIPOS_MENU: TipoBloque[] = ["texto", "titulo", "subtitulo", "lista", "numerada", "tareas", "tabla", "grafica", "cita", "aviso", "separador"];
+const TIPOS_MENU: TipoBloque[] = ["texto", "titulo", "subtitulo", "lista", "numerada", "tareas", "imagen", "pizarra", "tabla", "grafica", "cita", "aviso", "separador"];
 
-export default function BoardEditor({
+export default function BoardEditor(props: Parameters<typeof Editor>[0] & { urls: Record<string, string> }) {
+  const { urls, ...resto } = props;
+  return (
+    <ProveedorImagenes boardId={props.id} iniciales={urls}>
+      <Editor {...resto} />
+    </ProveedorImagenes>
+  );
+}
+
+function Editor({
   id,
   titulo: tituloInicial,
   bloques: bloquesIniciales,
@@ -178,10 +189,46 @@ export default function BoardEditor({
   const [menuExportar, setMenuExportar] = useState<HTMLElement | null>(null);
   const [menuMas, setMenuMas] = useState<HTMLElement | null>(null);
 
+  // ── Imágenes de la galería ─────────────────────────────────────────────────
+  const imagenes = useImagenes();
+  const selectorFotos = useRef<HTMLInputElement>(null);
+  const destinoFotos = useRef<{ despuesDe: string | null; reemplaza?: string }>({ despuesDe: null });
+
+  async function subirFotos(lista: FileList | null) {
+    if (!lista?.length || !imagenes) return;
+    const { despuesDe, reemplaza } = destinoFotos.current;
+    const idAviso = aviso({ mensaje: lista.length === 1 ? "Subiendo imagen…" : `Subiendo ${lista.length} imágenes…`, duracion: 60000 });
+    const nuevos: Bloque[] = [];
+    for (const f of Array.from(lista).slice(0, 10)) {
+      try {
+        const { ruta, proporcion } = await imagenes.subir(f);
+        nuevos.push({ id: nuevoId(), tipo: "imagen", ruta, ancho: proporcion < 1 ? 50 : 100, proporcion, pie: "" });
+      } catch (e) {
+        aviso({ tono: "error", mensaje: e instanceof Error ? e.message : "No se pudo subir la imagen." });
+      }
+    }
+    cerrarAviso(idAviso);
+    if (!nuevos.length) return;
+    // Un bloque vacío desde el que se pidió con «/» se sustituye; si no, debajo.
+    const vacio = reemplaza ? bloques.find((x) => x.id === reemplaza && "texto" in x && !x.texto) : undefined;
+    setBloques((prev) => {
+      const sinVacio = vacio ? prev.filter((x) => x.id !== vacio.id) : prev;
+      const ancla = vacio ? prev[prev.findIndex((x) => x.id === vacio.id) - 1]?.id ?? null : despuesDe;
+      const i = ancla ? sinVacio.findIndex((x) => x.id === ancla) : vacio ? -1 : sinVacio.length - 1;
+      return [...sinVacio.slice(0, i + 1), ...nuevos, ...sinVacio.slice(i + 1)];
+    });
+    aviso({ mensaje: nuevos.length === 1 ? "Imagen añadida" : `${nuevos.length} imágenes añadidas` });
+  }
+
   function elegirTipo(tipo: TipoBloque) {
     const m = menuBloques;
     setMenuBloques(null);
     if (!m) return;
+    if (tipo === "imagen") {
+      destinoFotos.current = { despuesDe: m.despuesDe, reemplaza: m.reemplaza };
+      selectorFotos.current?.click();
+      return;
+    }
     const nuevo = bloqueVacio(tipo);
     if (m.reemplaza) reemplazar(m.reemplaza, nuevo);
     else insertar([nuevo], m.despuesDe);
@@ -197,7 +244,7 @@ export default function BoardEditor({
     else if (tipo === "lista" || tipo === "numerada") nuevo = { id: b.id, tipo, items: lineas.length ? lineas : [""] };
     else if (tipo === "tareas")
       nuevo = { id: b.id, tipo, items: b.tipo === "tareas" ? b.items : (lineas.length ? lineas : [""]).map((texto) => ({ texto, hecho: false })) };
-    else nuevo = bloqueVacio(tipo, b.id);
+    else nuevo = bloqueVacio(tipo as TipoCreable, b.id);
     reemplazar(b.id, nuevo);
   }
 
@@ -506,6 +553,7 @@ export default function BoardEditor({
         }}
       />
 
+      <input ref={selectorFotos} type="file" accept="image/*" multiple hidden onChange={(e) => { void subirFotos(e.target.files); e.target.value = ""; }} />
       <Avisos />
       <CopiaImpresion titulo={titulo} bloques={bloques} tarea={tarea?.titulo ?? null} proyecto={proyecto.titulo} />
     </div>
@@ -582,6 +630,7 @@ const SUGERENCIAS: { etiqueta: string; texto: string }[] = [
   { etiqueta: "Gráfica", texto: "Una gráfica de " },
   { etiqueta: "Casillas", texto: "Una lista de pendientes para " },
   { etiqueta: "Pasos", texto: "Los pasos para " },
+  { etiqueta: "Diagrama", texto: "Un diagrama de flujo en pizarra de " },
   { etiqueta: "Resumen", texto: "Un resumen de lo que hay en este board" },
   { etiqueta: "Ideas", texto: "Ideas para " }
 ];
