@@ -30,12 +30,13 @@ import { Interruptor } from "./BoardToolbar";
 import Sheet from "./ui/Sheet";
 import CapturaRapida from "./ui/CapturaRapida";
 import MantenerParaBorrar from "./ui/MantenerParaBorrar";
-import { IconoEstado } from "./ui/iconos";
+import { Chevron, IconoEstado } from "./ui/iconos";
 import { aviso } from "./ui/avisos";
 
 export default function TaskSheet({
   task,
   subtareas,
+  todas,
   padre,
   api,
   onClose,
@@ -44,6 +45,8 @@ export default function TaskSheet({
   /** La tarea tal como la tiene el tablero; null cuando la hoja se está cerrando. */
   task: BoardTask | null;
   subtareas: BoardTask[];
+  /** Todas las tareas del proyecto: para contar lo que cuelga de cada subtarea. */
+  todas: BoardTask[];
   padre: BoardTask | null;
   api: BoardApi;
   onClose: () => void;
@@ -59,7 +62,7 @@ export default function TaskSheet({
   return (
     <Sheet open={Boolean(task)} onClose={onClose} title={mostrada?.title ?? "Tarea"} titleHidden>
       {mostrada && (
-        <Detalle key={mostrada.id} task={task ?? mostrada} subtareas={subtareas} padre={padre} api={api} onClose={onClose} onOpenTask={onOpenTask} />
+        <Detalle key={mostrada.id} task={task ?? mostrada} subtareas={subtareas} todas={todas} padre={padre} api={api} onClose={onClose} onOpenTask={onOpenTask} />
       )}
     </Sheet>
   );
@@ -68,6 +71,7 @@ export default function TaskSheet({
 function Detalle({
   task,
   subtareas,
+  todas,
   padre,
   api,
   onClose,
@@ -75,6 +79,7 @@ function Detalle({
 }: {
   task: BoardTask;
   subtareas: BoardTask[];
+  todas: BoardTask[];
   padre: BoardTask | null;
   api: BoardApi;
   onClose: () => void;
@@ -192,26 +197,44 @@ function Detalle({
             </span>
           )}
         </h3>
-        {subtareas.length > 0 && (
-          <ul className="xr-subtareas">
-            {subtareas.map((s) => (
+        {/* Las mismas filas que la Lista: círculo, título, fecha, cuántas
+            cuelgan de cada una y la flecha para entrar. La captura es la
+            última fila de la tarjeta, igual que al pie de una rama. */}
+        <ul className="xr-filas xr-subtareas">
+          {subtareas.map((s) => {
+            const hijas = todas.filter((x) => x.parentTaskId === s.id && x.status !== "Cancelled");
+            const hechasHijas = hijas.filter((x) => x.status === "Completed").length;
+            return (
               <li key={s.id} className="xr-subtarea" data-cerrada={s.status === "Completed" || s.status === "Cancelled" || undefined}>
                 <BotonEstado t={s} api={api} recien={api.retenidas.has(s.id)} />
                 <button type="button" className="xr-subtarea-titulo" onClick={() => onOpenTask(s.id)}>
-                  {s.title}
+                  <span className="xr-titulo-texto">{s.title}</span>
+                  <span className="xr-fila-meta">
+                    {s.due && <span className="xr-fecha">{s.due === api.today ? "Hoy" : fcorta(s.due, api.today)}</span>}
+                    {hijas.length > 0 && (
+                      <span className="xr-meta-suave" title={`${hechasHijas} de ${hijas.length} subtareas hechas`}>
+                        {hechasHijas}/{hijas.length}
+                      </span>
+                    )}
+                    <span className="xr-entrar" aria-hidden>
+                      <Chevron abierto={false} />
+                    </span>
+                  </span>
                 </button>
-                {s.due && <span className="xr-fecha">{fcorta(s.due, api.today)}</span>}
               </li>
-            ))}
-          </ul>
-        )}
-        <CapturaRapida
-          projectId={api.projectId}
-          parentTaskId={task.id}
-          today={api.today}
-          placeholder="Agregar subtarea"
-          onCreated={api.taskCreated}
-        />
+            );
+          })}
+          <li>
+            <CapturaRapida
+              variante="fila"
+              projectId={api.projectId}
+              parentTaskId={task.id}
+              today={api.today}
+              placeholder="Añadir subtarea"
+              onCreated={api.taskCreated}
+            />
+          </li>
+        </ul>
       </section>
 
       {error && <p className="xr-error">{error}</p>}
@@ -230,21 +253,23 @@ function Detalle({
             <Notas taskId={task.id} valor={detalle.task.description} />
           </section>
 
-          <section className="xr-seccion xr-incrustado">
-            <AssigneesField taskId={task.id} members={detalle.members} selected={detalle.assignees} onSaved={cargar} />
-          </section>
+          {detalle.members.length > 0 && (
+            <section className="xr-seccion">
+              <AssigneesField taskId={task.id} members={detalle.members} selected={detalle.assignees} onSaved={cargar} />
+            </section>
+          )}
 
           {detalle.depCandidates.length > 0 && (
-            <section className="xr-seccion xr-incrustado">
+            <section className="xr-seccion">
               <DepsField taskId={task.id} candidates={detalle.depCandidates} selected={detalle.task.deps} onSaved={cargar} />
             </section>
           )}
 
-          <section className="xr-seccion xr-incrustado">
+          <section className="xr-seccion">
             <TaskFilesPanel taskId={task.id} files={detalle.files} onSaved={cargar} />
           </section>
 
-          <section className="xr-seccion xr-incrustado">
+          <section className="xr-seccion">
             <TaskThreadPanel
               taskId={task.id}
               comments={detalle.comments}
@@ -431,11 +456,20 @@ function CampoMinutos({ valor, deshabilitado, onCambio }: { valor: number; desha
   );
 }
 
-/** Notas: se guardan solas al salir del campo. */
+/**
+ * Notas: se guardan solas, como en Notas del iPhone. Al dejar de escribir un
+ * momento, al salir del campo y al cerrar la hoja: deslizar el cajón hacia
+ * abajo no siempre quita el foco antes de desmontar, y sin el guardado al
+ * desmontar se perdía lo último escrito. El texto se guarda tal cual, con sus
+ * renglones vacíos.
+ */
 function Notas({ taskId, valor }: { taskId: string; valor: string }) {
   const [texto, setTexto] = useState(valor);
-  const [guardado, setGuardado] = useState(valor);
+  const textoRef = useRef(valor);
+  const guardadoRef = useRef(valor);
+  const temporizador = useRef<number | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [estado, setEstado] = useState<"" | "guardando" | "guardado">("");
 
   useEffect(() => {
     const el = ref.current;
@@ -444,26 +478,46 @@ function Notas({ taskId, valor }: { taskId: string; valor: string }) {
     el.style.height = `${Math.max(88, el.scrollHeight)}px`;
   }, [texto]);
 
-  async function guardar() {
-    if (texto === guardado) return;
-    const previo = guardado;
-    setGuardado(texto);
+  const guardar = useRef(async () => {
+    if (temporizador.current) window.clearTimeout(temporizador.current);
+    temporizador.current = null;
+    const actual = textoRef.current;
+    if (actual === guardadoRef.current) return;
+    const previo = guardadoRef.current;
+    guardadoRef.current = actual;
+    setEstado("guardando");
     try {
-      await updateTaskDescription(taskId, texto);
+      await updateTaskDescription(taskId, actual);
+      setEstado("guardado");
     } catch (e) {
-      setGuardado(previo);
+      guardadoRef.current = previo;
+      setEstado("");
       aviso({ tono: "error", mensaje: "No se guardaron las notas", detalle: e instanceof Error ? e.message : undefined });
     }
-  }
+  }).current;
+
+  // Al cerrar la hoja (o cambiar de tarea) se guarda lo pendiente.
+  useEffect(() => () => void guardar(), [guardar]);
 
   return (
-    <textarea
-      ref={ref}
-      className="xr-notas"
-      value={texto}
-      onChange={(e) => setTexto(e.target.value)}
-      onBlur={guardar}
-      placeholder="Contexto, enlaces, lo que haga falta recordar…"
-    />
+    <div className="xr-notas-caja">
+      <textarea
+        ref={ref}
+        className="xr-notas"
+        value={texto}
+        onChange={(e) => {
+          setTexto(e.target.value);
+          textoRef.current = e.target.value;
+          setEstado("");
+          if (temporizador.current) window.clearTimeout(temporizador.current);
+          temporizador.current = window.setTimeout(() => void guardar(), 900);
+        }}
+        onBlur={() => void guardar()}
+        placeholder="Contexto, enlaces, lo que haga falta recordar…"
+      />
+      <span className="xr-notas-estado" aria-live="polite">
+        {estado === "guardando" ? "Guardando…" : estado === "guardado" ? "Guardado" : ""}
+      </span>
+    </div>
   );
 }

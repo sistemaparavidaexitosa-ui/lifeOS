@@ -22,13 +22,11 @@ function TitleFromPath() {
 
 export default function AppShell({
   userName,
-  bell,
   workspaceId,
   chatCollapsed = false,
   children
 }: {
   userName: string;
-  bell?: React.ReactNode;
   /** Espacio donde buscan la paleta y el chat. Null si la cuenta no tiene ninguno. */
   workspaceId?: string | null;
   /** La preferencia de plegado del rail, ya leída de la cookie por el layout. */
@@ -84,7 +82,6 @@ export default function AppShell({
             </Suspense>
           }
           userName={userName}
-          bell={bell}
           onMenuClick={() => setOpen(true)}
         />
         <Suspense fallback={null}>

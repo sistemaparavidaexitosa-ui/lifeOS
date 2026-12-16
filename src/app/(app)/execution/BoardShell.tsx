@@ -435,6 +435,7 @@ export default function BoardShell({
       <TaskSheet
         task={detailTask ?? null}
         subtareas={detailTask ? sortTasks(tasks.filter((t) => t.parentTaskId === detailTask.id), "manual") : []}
+        todas={tasks}
         padre={detailTask?.parentTaskId ? (tasks.find((t) => t.id === detailTask.parentTaskId) ?? null) : null}
         api={api}
         onClose={() => setDetailTaskId(null)}

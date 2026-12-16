@@ -14,10 +14,14 @@
    - Hover solo con ratón de verdad; `prefers-reduced-motion` deja opacidad.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-.xr {
+.xr,
+.xr-sheet-root,
+.xr-fantasma {
   --xr-radio: 16px;
   --xr-fila: 52px;
   --xr-press: scale(0.97);
+}
+.xr {
   gap: 18px;
   padding-bottom: 24px;
 }
@@ -509,7 +513,7 @@ button.xr-vista:active { transform: var(--xr-press); }
 
 /* ── Lista ───────────────────────────────────────────────────────────────── */
 
-.xr-lista { display: flex; flex-direction: column; gap: 10px; }
+.xr-lista { position: relative; display: flex; flex-direction: column; gap: 10px; }
 
 .xr-captura {
   display: flex;
@@ -725,6 +729,10 @@ li.xr-fila:last-child { border-bottom: 0; }
   padding: 0 12px 0 4px;
   background: var(--surface);
   touch-action: pan-y;
+  /* Mantener pulsado es arrastrar: sin selección de texto ni menú del sistema. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   /* La vuelta a su sitio tras soltar: rápida y sin rebote. */
   transition: transform 240ms var(--ease-out);
 }
@@ -1180,7 +1188,17 @@ li.xr-fila:last-child { border-bottom: 0; }
 .xr-subtarea[data-cerrada] .xr-subtarea-titulo { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
 .xr-seccion .xr-captura { background: transparent; min-height: 46px; }
 
+.xr-notas-caja { position: relative; }
+.xr-notas-estado {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
 .xr-notas {
+  white-space: pre-wrap;
   width: 100%;
   min-height: 88px;
   padding: 12px 14px;
@@ -1472,3 +1490,194 @@ li.xr-fila:last-child { border-bottom: 0; }
   .xr-icono-estado[data-recien] * { animation: none; }
   .xr-borrar[data-presionado] .xr-borrar-relleno { transition: clip-path 1200ms linear; }
 }
+
+/* ── Arrastrar para mover (D-214) ────────────────────────────────────────
+   La rama que se arrastra se queda en su sitio, apagada; una copia sigue al
+   dedo y una línea dice dónde y a qué nivel caerá. */
+.xr-nodo[data-arrastrando] .xr-fila { opacity: 0.35; }
+.xr-nodo[data-arrastrando] .xr-fila-cuerpo { background: var(--surface2); }
+html[data-xr-arrastrando],
+html[data-xr-arrastrando] * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.xr-fantasma {
+  position: fixed;
+  z-index: calc(var(--z-centro) + 2);
+  pointer-events: none;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.2);
+  will-change: transform;
+  animation: xr-levanta 160ms var(--ease-out) both;
+}
+.xr-fantasma .xr-fila-cuerpo { min-height: 50px; background: var(--surface); }
+.xr-fantasma .xr-fila-agregar,
+.xr-fantasma .xr-plegar { visibility: hidden; }
+@keyframes xr-levanta {
+  from { transform: scale(1); box-shadow: none; }
+}
+.xr-indicador {
+  position: fixed;
+  z-index: calc(var(--z-centro) + 3);
+  top: 0;
+  height: 2px;
+  box-sizing: border-box;
+  pointer-events: none;
+  transition: transform 90ms ease-out, padding-left 120ms var(--ease-out);
+}
+/* La línea empieza donde empezaría el círculo en ese nivel. */
+.xr-indicador::after {
+  content: "";
+  display: block;
+  height: 2px;
+  margin-right: 14px;
+  border-radius: 2px;
+  background: var(--accent, #5e5ce6);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.xr-indicador::before {
+  content: "";
+  position: absolute;
+  margin-left: -5px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--accent, #5e5ce6);
+  background: var(--bg);
+}
+
+/* Recién creada o movida: un destello suave que dice «aquí quedó». */
+.xr-fila[data-nueva] .xr-fila-cuerpo { animation: xr-nueva 1600ms ease-out; }
+@keyframes xr-nueva {
+  0%, 30% { background: color-mix(in srgb, var(--accent, #5e5ce6) 22%, var(--surface)); }
+  100% { background: var(--surface); }
+}
+
+/* ── Capturas: que se vea que falta un toque y que se guardó ───────────── */
+.xr-captura-anadir {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary-bg, var(--text));
+  color: var(--primary-fg, var(--bg));
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  animation: xr-aparece 160ms var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.xr-captura-anadir:active { transform: scale(0.95); }
+.xr-captura-fila .xr-captura-anadir { height: 30px; padding: 0 12px; font-size: 13px; }
+.xr-captura[data-hecha] .xr-captura-mas { color: var(--st-done); }
+.xr-captura-fila[data-hecha] .xr-captura-mas { color: var(--st-done); }
+.xr-captura[data-hecha] .xr-marca { color: var(--st-done); }
+.xr-captura-hecha[data-guardando] { color: var(--muted); font-weight: 500; }
+.xr-captura-hecha {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--st-done);
+  animation: xr-aparece 160ms var(--ease-out);
+}
+@keyframes xr-aparece {
+  from { opacity: 0; transform: translateX(4px); }
+}
+/* La de la tarea principal destaca; las de subtarea son una fila más. */
+.xr-lista > .xr-captura:not(.xr-captura-fila) .xr-captura-mas {
+  background: var(--primary-bg, var(--text));
+  color: var(--primary-fg, var(--bg));
+}
+
+/* ── Filas de ajustes (responsables, dependencias, archivos) ───────────────
+   El mismo vestido que la Lista: tarjeta con borde, filas de 46 px. */
+.xr-ajustes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--xr-radio);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.xr-ajustes > li { border-bottom: 1px solid var(--line); }
+.xr-ajustes > li:last-child { border-bottom: 0; }
+.xr-ajuste-fila { display: flex; align-items: center; }
+.xr-ajuste {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.xr-ajuste:active { background: var(--surface2); }
+.xr-ajuste-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xr-ajuste-dato { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.xr-ajuste-suave { color: var(--muted); }
+.xr-ajuste[data-ocupado] { opacity: 0.6; pointer-events: none; }
+.xr-ajuste-quitar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.xr-marca { flex: none; color: var(--accent, var(--text)); }
+.xr-ayuda { margin: 6px 2px 0; font-size: 12.5px; color: var(--muted); }
+.xr-oculto { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* Subtareas en la hoja: las mismas filas que el árbol. */
+.xr-filas.xr-subtareas { margin: 0; background: var(--surface); }
+.xr-filas.xr-subtareas .xr-subtarea {
+  min-height: 46px;
+  padding-right: 10px;
+  gap: 4px;
+}
+.xr-filas.xr-subtareas .xr-subtarea-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: normal;
+}
+.xr-filas.xr-subtareas .xr-titulo-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xr-filas.xr-subtareas .xr-captura-fila { --nivel: 0; padding-left: 4px; border-bottom: 0; }
+.xr-entrar { display: inline-grid; place-items: center; color: var(--muted); }
+.xr-subtarea[data-cerrada] .xr-titulo-texto { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+
+/* Comentarios */
+.xr-hilo { display: flex; flex-direction: column; }
+.xr-hilo-sistema { margin: 6px 2px; font-size: 12.5px; color: var(--muted); }
+.xr-comentario {
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.xr-comentario-texto { font-size: 15px; line-height: 1.45; }
+.xr-comentario-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.xr-comentario-firma { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.xr-reaccion {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.xr-reaccion[aria-pressed="true"] { background: var(--surface2); border-color: color-mix(in srgb, var(--text) 25%, transparent); }

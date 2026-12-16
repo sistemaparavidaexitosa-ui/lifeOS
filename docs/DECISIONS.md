@@ -4298,3 +4298,45 @@ implementa:
   pago mensual) y la lista de aportaciones y cargos; `/debt` suma todas en una
   curva y dice cuándo quedas libre pagando el mínimo. Cálculo puro en
   `src/lib/domain/money/curva-deuda.ts`.
+
+- **D-214 · Execution: arrastrar de nivel, capturas que confirman, hoja
+  homologada; notas con renglones vacíos y herramientas; Centro sin historial a
+  la vista.** (2026-12-16)
+  - **Arrastrar.** Mantener pulsada una fila del árbol (~0,4 s con el dedo;
+    con ratón, mantener o pulsar y mover) la levanta: arriba/abajo elige el
+    hueco y a los lados el nivel (subtarea de la de arriba o vuelta a
+    principal). Una línea marca dónde y en qué nivel cae; al soltar hay
+    «Deshacer». Regla pura en `domain/execution/arrastre.ts` (nunca más hondo
+    que hija de la de arriba ni menos que la de abajo, nunca dentro de su
+    rama); el gesto en `execution/ui/useArrastre.ts`, que bloquea el
+    `touchmove` para que Safari no desplace la página. Persiste con
+    `BoardApi.moveTask` (setTaskParent + reorderTasks), sin migración. El orden
+    «manual» del árbol desempata por id, como `sortTasks`.
+  - **Capturas.** Con texto, «+» se acompaña de «Añadir»; al crearse dice
+    «Guardando…» y luego «Tarea/Subtarea añadida» con ✓, y la fila nueva
+    destella. Tocar fuera con texto escrito LO GUARDA (Recordatorios del
+    iPhone): antes se quedaba en el campo sin guardarse y parecía añadido. Una
+    principal que cae fuera de la vista avisa «Tarea añadida al final · Ver».
+  - **Hoja homologada.** Subtareas con las mismas filas que el árbol (cuenta de
+    lo que cuelga y flecha para entrar, captura como última fila);
+    Responsables, Dependencias y Archivos dejan las casillas y los botones
+    «Guardar…»: filas tipo Ajustes que se guardan al tocar. Comentarios con el
+    mismo vestido. Las notas de la tarea se guardan también al dejar de
+    escribir y al cerrar la hoja.
+  - **Notas (Notebooks).** `parseNote` descartaba toda línea en blanco y los
+    renglones vacíos se perdían al cerrar la nota. Ahora cada renglón vacío es
+    un párrafo vacío que se escribe como "" (dos líneas en blanco más); lo
+    guardado antes no cambia. Herramientas como Notas del iPhone
+    (`HerramientasNota.tsx`): «Aa» (Título, Encabezado, Subencabezado, Cuerpo,
+    Monoespaciado, Cita), B·I·U·S, casillas, viñetas, numerada y
+    deshacer/rehacer. **No contradice D-156:** no se ancla al teclado. Va fija
+    sobre la barra inferior y en pantallas táctiles se esconde mientras se
+    escribe; al bajar el teclado aparece y actúa sobre la línea donde quedó el
+    cursor, como el panel «Aa» del iPhone, que sustituye al teclado. Con
+    ratón, siempre visible.
+  - **Centro.** La conversación guardada ya no se pinta al abrir: el Centro
+    abre con «Hoy» y lo anterior se ve solo con «Historial» («Ocultar
+    historial» la vuelve a esconder). El modelo la sigue recibiendo.
+  - **Campana fuera.** Se quitó `NotificationsBell`/`NotificationsMenu` de la
+    barra superior: el Centro ya avisa. `loadUnreadNotifications` sigue en
+    `lib/data/notifications.ts` para quien la necesite.

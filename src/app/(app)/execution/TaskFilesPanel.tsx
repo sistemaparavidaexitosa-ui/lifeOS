@@ -6,7 +6,7 @@
 import { useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { recordTaskFileUpload, deleteTaskFile } from "./task-files-actions";
-import { IconTrash } from "@/components/icons";
+import { IconPlus, IconTrash } from "@/components/icons";
 import type { TaskDetailFile } from "./task-detail-actions";
 
 function formatBytes(bytes: number): string {
@@ -76,72 +76,40 @@ export default function TaskFilesPanel({
   }
 
   return (
-    <div>
-      <label className="text-xs" style={{ color: "var(--muted)", fontWeight: 700 }}>
-        Archivos
-      </label>
-      {!files.length && (
-        <p className="text-xs" style={{ color: "var(--muted)", marginTop: 4 }}>
-          Sin archivos adjuntos.
-        </p>
-      )}
-      {files.map((f) => (
-        <div
-          key={f.id}
-          className="flex items-center justify-between"
-          style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0", borderTop: "1px solid var(--line)" }}
-        >
-          <button
-            type="button"
-            onClick={() => handleDownload(f)}
-            className="text-sm"
-            style={{
-              background: "transparent",
-              border: "none",
-              textAlign: "left",
-              padding: 0,
-              minHeight: "auto",
-              color: "var(--accent-d)",
-              flex: 1,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap"
-            }}
-            title={f.file_name}
-          >
-            📎 {f.file_name}
-          </button>
-          <span className="text-xs" style={{ color: "var(--muted)", flexShrink: 0 }}>
-            {formatBytes(f.size_bytes)}
-          </span>
-          <button
-            type="button"
-            onClick={() =>
-              startTransition(async () => {
-                await deleteTaskFile(f.id, f.storage_path);
-                onSaved();
-              })
-            }
-            className="btn-ghost btn-sm"
-            style={{ color: "var(--danger)", flexShrink: 0, padding: 4, minHeight: "auto" }}
-            disabled={pending}
-            aria-label={`Eliminar ${f.file_name}`}
-          >
-            <IconTrash />
-          </button>
-        </div>
-      ))}
-      <input ref={inputRef} type="file" onChange={handleFileChange} disabled={uploading} style={{ marginTop: 8 }} />
-      {uploading && (
-        <p className="text-xs" style={{ color: "var(--muted)", marginTop: 4 }}>
-          Subiendo…
-        </p>
-      )}
-      {error && (
-        <div className="chip danger" style={{ marginTop: 6 }}>
-          {error}
-        </div>
-      )}
-    </div>
+    <>
+      <h3 className="xr-etiqueta">Archivos</h3>
+      <ul className="xr-ajustes">
+        {files.map((f) => (
+          <li key={f.id} className="xr-ajuste-fila">
+            <button type="button" className="xr-ajuste" onClick={() => handleDownload(f)} title={f.file_name}>
+              <span className="xr-ajuste-texto">{f.file_name}</span>
+              <span className="xr-ajuste-dato">{formatBytes(f.size_bytes)}</span>
+            </button>
+            <button
+              type="button"
+              className="xr-ajuste-quitar"
+              onClick={() =>
+                startTransition(async () => {
+                  await deleteTaskFile(f.id, f.storage_path);
+                  onSaved();
+                })
+              }
+              disabled={pending}
+              aria-label={`Eliminar ${f.file_name}`}
+            >
+              <IconTrash />
+            </button>
+          </li>
+        ))}
+        <li>
+          <label className="xr-ajuste xr-ajuste-suave" data-ocupado={uploading || undefined}>
+            <span className="xr-ajuste-texto">{uploading ? "Subiendo…" : "Adjuntar archivo"}</span>
+            <IconPlus width={16} height={16} />
+            <input ref={inputRef} type="file" onChange={handleFileChange} disabled={uploading} className="xr-oculto" />
+          </label>
+        </li>
+      </ul>
+      {error && <p className="xr-error">{error}</p>}
+    </>
   );
 }

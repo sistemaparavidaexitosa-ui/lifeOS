@@ -144,10 +144,10 @@ export default function TaskThreadPanel({
   }
 
   return (
-    <div className="card" style={{ background: "var(--surface)", marginTop: 8 }}>
-      <b className="text-sm">Hilo</b>
+    <div className="xr-hilo">
+      <h3 className="xr-etiqueta">Comentarios</h3>
       {!entries.length && (
-        <div className="text-xs" style={{ color: "var(--muted)", margin: "6px 0" }}>
+        <div className="xr-ayuda">
           Sin actividad todavía. Usa @ para mencionar a alguien del espacio.
         </div>
       )}
@@ -155,25 +155,22 @@ export default function TaskThreadPanel({
       <div style={{ marginTop: 6 }}>
         {entries.map((e) =>
           e.kind === "system" ? (
-            <div key={e.id} className="text-xs" style={{ color: "var(--muted)", margin: "8px 0 8px 2px" }}>
+            <div key={e.id} className="xr-hilo-sistema">
               {describeTransition(e.fromState && stateLabel(e.fromState), stateLabel(e.toState))} ·{" "}
               {new Date(e.at).toLocaleString()}
             </div>
           ) : (
-            <div
-              key={e.id}
-              style={{ background: "var(--surface2)", borderRadius: 12, padding: "9px 11px", margin: "8px 0" }}
-            >
-              <div className="text-sm">
+            <div key={e.id} className="xr-comentario">
+              <div className="xr-comentario-texto">
                 <CommentBody body={e.body} roster={roster} />
               </div>
 
-              <div className="flex items-center gap-1.5 flex-wrap" style={{ marginTop: 6 }}>
+              <div className="xr-comentario-acciones">
                 {summarizeReactions(reactionRows, e.id, viewerId).map((rx) => (
                   <button
                     key={rx.emoji}
-                    className={`btn-ghost btn-sm${rx.mine ? " btn-primary" : ""}`}
-                    style={{ padding: "2px 8px", minHeight: 26 }}
+                    className="xr-reaccion"
+                    aria-pressed={rx.mine}
                     disabled={pending}
                     onClick={() => react(e.id, rx.emoji)}
                     aria-label={`${rx.emoji} · ${rx.count}${rx.mine ? " · reaccionaste" : ""}`}
@@ -182,8 +179,7 @@ export default function TaskThreadPanel({
                   </button>
                 ))}
                 <button
-                  className="btn-ghost btn-sm"
-                  style={{ padding: "2px 8px", minHeight: 26 }}
+                  className="xr-reaccion"
                   disabled={pending}
                   onClick={(ev) => {
                     setOpenFor(openFor === e.id ? null : e.id);
@@ -195,7 +191,7 @@ export default function TaskThreadPanel({
                 </button>
               </div>
 
-              <div className="text-xs" style={{ color: "var(--muted)", marginTop: 3 }}>
+              <div className="xr-comentario-firma">
                 {e.authorName} · {new Date(e.at).toLocaleString()}
               </div>
             </div>

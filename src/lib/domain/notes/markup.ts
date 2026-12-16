@@ -225,9 +225,31 @@ export function parseNote(body: string): Block[] {
     }
   }
 
+  // Renglones en blanco a propósito. Entre dos bloques siempre va UNA línea
+  // en blanco (serializeNote los une con «\n\n»), así que esa no cuenta;
+  // cada línea vacía que la persona dejó es un párrafo vacío, que se escribe
+  // como "" y suma dos líneas en blanco más. Antes se descartaban todas y la
+  // nota, al cerrarse y volver a abrirse, perdía los espacios entre renglones.
+  let blancos = 0;
+  function vacios() {
+    if (!blancos) return;
+    const n = blocks.length || paragraph.length ? Math.floor((blancos - 1) / 2) : Math.floor(blancos / 2);
+    for (let k = 0; k < n; k++) blocks.push({ kind: "paragraph", content: [{ kind: "text", text: "" }] });
+    blancos = 0;
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i] ?? "";
     const line = raw.trimEnd();
+
+    if (mono === null) {
+      if (!line.trim()) {
+        flush();
+        blancos++;
+        continue;
+      }
+      vacios();
+    }
 
     // Dentro de una valla no se interpreta NADA: ni bloques, ni escapes, ni
     // marcado. Sólo se busca el cierre.
@@ -244,11 +266,6 @@ export function parseNote(body: string): Block[] {
     if (/^```/.test(line)) {
       flush();
       mono = [];
-      continue;
-    }
-
-    if (!line.trim()) {
-      flush();
       continue;
     }
 
@@ -328,6 +345,13 @@ export function parseNote(body: string): Block[] {
   // Una valla sin cerrar termina donde termina el cuerpo. Tragarse el resto
   // de la nota sería peor que cerrarla sola.
   if (mono !== null) blocks.push({ kind: "mono", text: mono.join("\n") });
+  flush();
+  // Al final se cuentan como al principio: no hay bloque detrás que se lleve
+  // la separadora. Un cuerpo solo de blancos sigue sin bloques.
+  if (blancos && blocks.length) {
+    blancos += 1;
+    vacios();
+  }
 
   flush();
   return blocks;

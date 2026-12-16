@@ -132,7 +132,10 @@ const PESO_PRIORIDAD: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
 
 export function comparar(orden: OrdenLista): (a: BoardTaskLike, b: BoardTaskLike) => number {
   const porFecha = (a: BoardTaskLike, b: BoardTaskLike) => (a.due ?? "9999").localeCompare(b.due ?? "9999");
-  const manual = (a: BoardTaskLike, b: BoardTaskLike) => a.position - b.position;
+  // Empate de posición: por id, igual que sortTasks (board.ts). Sin esto el
+  // orden de dos hermanas con la misma posición dependía de cómo llegaran de
+  // la base, y arrastrar entre ellas caía en un sitio distinto del que se veía.
+  const manual = (a: BoardTaskLike, b: BoardTaskLike) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   if (orden === "fecha") return (a, b) => porFecha(a, b) || manual(a, b);
   if (orden === "prioridad")
     return (a, b) =>

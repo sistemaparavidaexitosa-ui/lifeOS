@@ -8,6 +8,12 @@
 // «+ Añadir subtarea» al pie de cada rama. Es un campo desde el principio (no
 // un botón que se convierte en campo) porque Safari solo abre el teclado si el
 // foco llega dentro del propio toque.
+//
+// Que se note que se guardó (lo que confundía en el teléfono):
+//   - con texto, el «+» se vuelve «Añadir»: se ve que falta un toque;
+//   - al crearse, el botón hace ✓ y dice «Añadida» un momento;
+//   - tocar fuera con texto escrito LO GUARDA, como Recordatorios del iPhone.
+//     Antes el texto se quedaba en el campo sin guardarse y parecía añadido.
 
 import { useMemo, useRef, useState } from "react";
 import { IconPlus } from "@/components/icons";
@@ -16,6 +22,7 @@ import { interpretarCaptura } from "@/lib/domain/execution/captura.ts";
 import { createTask, type CreatedTaskRow } from "../actions";
 import { PRIORITY_META } from "../status-meta";
 import { aviso } from "./avisos";
+import { Marca } from "./iconos";
 
 export default function CapturaRapida({
   projectId,
@@ -46,12 +53,14 @@ export default function CapturaRapida({
   // cinco subtareas seguidas, y la respuesta del servidor (que además refresca
   // la página) tarda más que el pulgar en escribir la segunda.
   const [enVuelo, setEnVuelo] = useState(0);
+  const [hecha, setHecha] = useState(0);
+  const temporizadorHecha = useRef<number | null>(null);
   const pendiente = enVuelo > 0;
   const cola = useRef<Promise<void>>(Promise.resolve());
   const lectura = useMemo(() => interpretarCaptura(valor, today), [valor, today]);
   const vacio = !valor.trim();
 
-  function enviar() {
+  function enviar(enfocar = true) {
     if (vacio) return;
     const fd = new FormData();
     fd.set("projectId", projectId);
@@ -74,14 +83,19 @@ export default function CapturaRapida({
       () => undefined
     );
     crear
-      .then(onCreated)
+      .then((t) => {
+        onCreated(t);
+        setHecha((n) => n + 1);
+        if (temporizadorHecha.current) window.clearTimeout(temporizadorHecha.current);
+        temporizadorHecha.current = window.setTimeout(() => setHecha(0), 1400);
+      })
       .catch((e) => {
         // Vuelve el texto, salvo que ya se esté escribiendo otra.
         setValor((actual) => (actual.trim() ? actual : texto));
         aviso({ tono: "error", mensaje: "No se pudo crear la tarea", detalle: e instanceof Error ? e.message : undefined });
       })
       .finally(() => setEnVuelo((n) => n - 1));
-    ref.current?.focus();
+    if (enfocar) ref.current?.focus();
   }
 
   const fichas: string[] = [];
@@ -95,24 +109,36 @@ export default function CapturaRapida({
     <form
       className={variante === "fila" ? "xr-captura xr-captura-fila" : "xr-captura"}
       data-pendiente={pendiente || undefined}
+      data-hecha={hecha > 0 || undefined}
+      data-con-texto={!vacio || undefined}
       data-captura-de={parentTaskId ?? undefined}
       style={variante === "fila" ? ({ "--nivel": nivel } as React.CSSProperties) : undefined}
       onBlur={(e) => {
-        if (!alSalirVacio || valor.trim() || pendiente) return;
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) alSalirVacio();
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        // Tocar fuera con algo escrito lo guarda (y no vuelve a abrir el teclado).
+        if (valor.trim()) {
+          enviar(false);
+          return;
+        }
+        if (alSalirVacio && !pendiente) alSalirVacio();
       }}
       onSubmit={(e) => {
         e.preventDefault();
         enviar();
+      }}
+      onPointerDown={(e) => {
+        // Que tocar el botón no quite antes el foco del campo: el blur
+        // guardaría y el toque llegaría a un campo ya vacío.
+        if ((e.target as HTMLElement).closest(".xr-captura-mas, .xr-captura-anadir") && document.activeElement === ref.current) e.preventDefault();
       }}
     >
       <button
         type={vacio ? "button" : "submit"}
         className="xr-captura-mas"
         onClick={vacio ? () => ref.current?.focus() : undefined}
-        aria-label={vacio ? placeholder : "Crear tarea"}
+        aria-label={vacio ? placeholder : "Añadir"}
       >
-        <IconPlus width={variante === "fila" ? 14 : 16} height={variante === "fila" ? 14 : 16} />
+        {hecha > 0 && vacio && !pendiente ? <Marca /> : <IconPlus width={variante === "fila" ? 14 : 16} height={variante === "fila" ? 14 : 16} />}
       </button>
       <input
         ref={ref}
@@ -123,6 +149,11 @@ export default function CapturaRapida({
         enterKeyHint="done"
         autoComplete="off"
       />
+      {vacio && (pendiente || hecha > 0) && (
+        <span className="xr-captura-hecha" data-guardando={pendiente || undefined} aria-live="polite" key={pendiente ? "g" : hecha}>
+          {pendiente ? "Guardando…" : parentTaskId ? "Subtarea añadida" : "Tarea añadida"}
+        </span>
+      )}
       {fichas.length > 0 && (
         <span className="xr-captura-fichas" aria-live="polite">
           {fichas.map((f) => (
@@ -131,6 +162,11 @@ export default function CapturaRapida({
             </span>
           ))}
         </span>
+      )}
+      {!vacio && (
+        <button type="submit" className="xr-captura-anadir">
+          Añadir
+        </button>
       )}
     </form>
   );

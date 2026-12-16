@@ -9,10 +9,10 @@
 //     foco y —lo más importante— cuando la pestaña deja de verse. En iOS,
 //     bloquear el teléfono o cambiar de app puede congelar o descartar la
 //     página: sin ese último anzuelo se pierde justo lo último escrito.
-//  3. Las ACCIONES van arriba. NO hay barra de formato (D-156): cinco diseños
-//     fallaron en el iPhone con el teclado abierto. El formato sale de los
-//     atajos al escribir (`# `, `- `, `[ ] `…) y del menú nativo de la
-//     selección, cuyas <b>, <i> y <u> ya entiende `leerDom`.
+//  3. Las ACCIONES van arriba. Las herramientas de formato (D-214) van fijas
+//     abajo, como en Notas del iPhone, y en el teléfono se enseñan cuando el
+//     teclado se baja: ver HerramientasNota. Siguen valiendo los atajos al
+//     escribir (`# `, `- `, `[ ] `…) y el menú nativo de la selección.
 //
 // EL VOLCADO ANTES DE GUARDAR
 // El bloque enfocado es un contenteditable NO controlado, así que el modelo va
@@ -25,12 +25,24 @@
 // `saveNote` guarda con `where version = $esperada`; si alguien se adelantó, la
 // acción NO pisa su texto y devuelve quién fue. Entonces el documento se pone
 // en solo lectura: lo que hay en pantalla sigue siendo tuyo y se puede copiar.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deleteNote, saveNote } from "./actions";
 import { noteDisplayTitle, serializeNote, type Block } from "@/lib/domain/notes/markup.ts";
-import { bloquesEditables } from "@/lib/domain/notes/edit.ts";
+import {
+  applyMark,
+  bloquesEditables,
+  estiloAlternado,
+  hasMark,
+  marcasEn,
+  setBlockStyle,
+  styleOf,
+  textoDeBloque,
+  type BlockStyle,
+  type MarcaInline
+} from "@/lib/domain/notes/edit.ts";
+import HerramientasNota from "./HerramientasNota";
 import NoteDoc, { conLinea, type Cursor } from "./NoteDoc";
 import { leerDom } from "@/lib/dom/linea-dom.ts";
 import NoteBody from "./NoteBody";
@@ -42,6 +54,7 @@ const AGRUPAR_MS = 500;
 // 50 y no ilimitada: una nota larga con instantáneas sin tope es una fuga de
 // memoria en un teléfono.
 const MAX_HISTORIA = 50;
+const MARCAS_POSIBLES: MarcaInline[] = ["bold", "italic", "underline", "strike", "code"];
 
 type Estado = "limpio" | "sucio" | "guardando" | "guardado" | "conflicto" | "error";
 
@@ -95,6 +108,9 @@ export default function NoteEditor({
   // nota mientras escribías», siendo Fulano tú.
   const guardandoRef = useRef(false);
   const docRef = useRef<HTMLDivElement | null>(null);
+  const [profundidad, setProfundidad] = useState({ atras: 0, adelante: 0 });
+  // Una línea del cuerpo tiene el foco: en el teléfono, el teclado está arriba.
+  const [escribiendo, setEscribiendo] = useState(false);
 
   useEffect(() => {
     blocksRef.current = blocks;
@@ -124,6 +140,7 @@ export default function NoteEditor({
       -MAX_HISTORIA
     );
     futuro.current = [];
+    setProfundidad({ atras: pasado.current.length, adelante: 0 });
   }, []);
 
   // ── Guardado ───────────────────────────────────────────────────────────
@@ -254,6 +271,7 @@ export default function NoteEditor({
     cursorRef.current = destino;
     setBlocks(previa.blocks);
     setCursor(destino);
+    setProfundidad({ atras: pasado.current.length, adelante: futuro.current.length });
     programar();
   }, [programar]);
 
@@ -267,6 +285,7 @@ export default function NoteEditor({
     cursorRef.current = destino;
     setBlocks(siguiente.blocks);
     setCursor(destino);
+    setProfundidad({ atras: pasado.current.length, adelante: futuro.current.length });
     programar();
   }, [programar]);
 
@@ -280,6 +299,60 @@ export default function NoteEditor({
     document.addEventListener("keydown", alPulsar);
     return () => document.removeEventListener("keydown", alPulsar);
   }, [deshacer, rehacer]);
+
+  // ── Herramientas de formato (D-214) ─────────────────────────────────────
+  useEffect(() => {
+    const doc = docRef.current;
+    if (!doc) return;
+    // Entre una línea y otra hay un `focusout` antes del `focusin`: se decide
+    // en el siguiente cuadro para que la barra no parpadee.
+    let cuadro = 0;
+    const revisar = () => {
+      cancelAnimationFrame(cuadro);
+      cuadro = requestAnimationFrame(() => {
+        const activo = doc.ownerDocument.activeElement;
+        setEscribiendo(activo instanceof HTMLElement && doc.contains(activo) && activo.matches(".nb-line"));
+      });
+    };
+    doc.addEventListener("focusin", revisar);
+    doc.addEventListener("focusout", revisar);
+    return () => {
+      cancelAnimationFrame(cuadro);
+      doc.removeEventListener("focusin", revisar);
+      doc.removeEventListener("focusout", revisar);
+    };
+  }, [canWrite]);
+
+  const bloqueActual = blocks[cursor.block];
+
+  const marcasActivas = useMemo<MarcaInline[]>(() => {
+    if (!bloqueActual) return [];
+    const linea = textoDeBloque(bloqueActual)[cursor.item] ?? [];
+    if (cursor.start === cursor.end) return marcasEn(linea, cursor.start);
+    return MARCAS_POSIBLES.filter((m) => hasMark(linea, cursor.start, cursor.end, m));
+  }, [bloqueActual, cursor]);
+
+  function aplicarMarca(marca: MarcaInline) {
+    if (!bloqueActual || cursor.start === cursor.end) return;
+    const linea = textoDeBloque(bloqueActual)[cursor.item] ?? [];
+    const marcada = applyMark(linea, cursor.start, cursor.end, marca);
+    cambiar(
+      blocks.map((b, i) => (i === cursor.block ? conLinea(b, cursor.item, marcada) : b)),
+      // Con el teclado bajado no se vuelve a enfocar: subiría el teclado y
+      // taparía las herramientas en mitad de elegir.
+      { ...cursor, seq: escribiendo ? cursor.seq + 1 : cursor.seq }
+    );
+  }
+
+  function aplicarEstilo(pedido: BlockStyle) {
+    if (!bloqueActual) return;
+    // Tocar el estilo ya activo lo quita, como en el iPhone.
+    const destino = estiloAlternado(styleOf(bloqueActual), pedido);
+    cambiar(
+      blocks.map((b, i) => (i === cursor.block ? setBlockStyle(bloqueActual, destino) : b)),
+      { block: cursor.block, item: 0, start: 0, end: 0, seq: escribiendo ? cursor.seq + 1 : cursor.seq }
+    );
+  }
 
   const cuerpo = serializeNote(blocks);
   const encabezado = noteDisplayTitle(title, cuerpo);
@@ -351,6 +424,20 @@ export default function NoteEditor({
               onCursor={setCursor}
               onChange={(siguientes, cur) => cambiar(siguientes, cur)}
             />
+            {!enConflicto && (
+              <HerramientasNota
+                estilo={bloqueActual ? styleOf(bloqueActual) : "body"}
+                marcasActivas={marcasActivas}
+                haySeleccion={cursor.start !== cursor.end}
+                onEstilo={aplicarEstilo}
+                onMarca={aplicarMarca}
+                onDeshacer={deshacer}
+                onRehacer={rehacer}
+                puedeDeshacer={profundidad.atras > 0}
+                puedeRehacer={profundidad.adelante > 0}
+                escribiendo={escribiendo}
+              />
+            )}
           </div>
         ) : (
           <article className="nb-read">
