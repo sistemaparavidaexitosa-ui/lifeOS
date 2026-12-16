@@ -600,8 +600,19 @@ button.xr-vista:active { transform: var(--xr-press); }
 li.xr-fila:last-child { border-bottom: 0; }
 
 /* ── Árbol: tarea principal y sus subtareas ──────────────────────────────
-   Cada nivel entra 22 px; una línea fina baja desde el círculo del padre.
-   La última línea divisoria de la tarjeta se esconde bajo su borde. */
+   Como el esquema de MS Project (D-218): cada nivel entra `--xr-sangria`, una
+   línea fina baja desde el círculo del padre, la tarea principal va en
+   negritas y la que tiene subtareas en seminegritas. La última línea
+   divisoria de la tarjeta se esconde bajo su borde. */
+.xr-lista, .xr-filas { --xr-sangria: 24px; }
+.xr-fila-cuerpo { padding-left: calc(4px + var(--nivel, 0) * var(--xr-sangria, 24px)) !important; }
+.xr-fila[data-principal] .xr-titulo-texto { font-weight: 700; }
+.xr-fila[data-resumen]:not([data-principal]) .xr-titulo-texto { font-weight: 600; }
+.xr-fila:not([data-principal]):not([data-resumen]) .xr-titulo-texto { font-weight: 400; }
+.xr-fila[data-nivel="2"] .xr-fila-titulo,
+.xr-fila[data-nivel="3"] .xr-fila-titulo { font-size: 14.5px; }
+/* El fantasma y la lista plana (sin árbol) no llevan sangría. */
+.xr-fantasma .xr-fila-cuerpo { padding-left: 4px !important; }
 .xr-nodo { list-style: none; }
 .xr-filas > li:last-child { margin-bottom: -1px; }
 .xr-rama { position: relative; list-style: none; margin: 0; padding: 0; }
@@ -611,7 +622,7 @@ li.xr-fila:last-child { border-bottom: 0; }
   z-index: 1;
   top: 0;
   bottom: 22px;
-  left: calc(26px + (var(--nivel) - 1) * 22px);
+  left: calc(26px + (var(--nivel) - 1) * var(--xr-sangria, 24px));
   width: 1px;
   background: var(--line);
   pointer-events: none;
@@ -665,7 +676,7 @@ li.xr-fila:last-child { border-bottom: 0; }
   gap: 6px;
   width: 100%;
   min-height: 40px;
-  padding: 0 12px 0 calc(18px + var(--nivel) * 22px);
+  padding: 0 12px 0 calc(18px + var(--nivel) * var(--xr-sangria, 24px));
   border: 0;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
@@ -679,7 +690,7 @@ li.xr-fila:last-child { border-bottom: 0; }
 /* El «Añadir subtarea» al pie de cada rama: una fila más, no una tarjeta. */
 .xr-captura-fila {
   min-height: 44px;
-  padding: 0 12px 0 calc(4px + var(--nivel) * 22px);
+  padding: 0 12px 0 calc(4px + var(--nivel) * var(--xr-sangria, 24px));
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -1799,3 +1810,16 @@ html[data-xr-arrastrando] * { cursor: grabbing !important; -webkit-user-select: 
 .xr-boards-vacio h2 { margin: 6px 0 0; font-size: 18px; font-weight: 650; }
 .xr-boards-vacio p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
 .xr-boards-vacio b { color: var(--text); }
+
+/* Encabezado de una parte del menú (D-218: «Reabrir», «Regresar a»). */
+.xr-menu-etiqueta {
+  margin: 6px 0 2px;
+  padding: 6px 12px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.xr-menu-etiqueta:first-child { margin-top: 0; border-top: 0; }

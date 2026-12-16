@@ -1,10 +1,10 @@
 // El toque en el círculo de una tarea: avanzar UN paso por el camino feliz.
 //
 // La máquina de estados (task-state.ts) no deja saltar de «Sin empezar» a
-// «Hecho», y lo hecho ya no vuelve. Así que el círculo no es una casilla de
-// verificación: es «siguiente paso». Sin empezar → Trabajando → Hecho. Lo
-// bloqueado vuelve a trabajarse y lo reprogramado vuelve a la fila. Lo cerrado
-// no tiene paso siguiente.
+// «Hecho». Así que el círculo no es una casilla de verificación: es
+// «siguiente paso». Sin empezar → Trabajando → Hecho. Lo bloqueado vuelve a
+// trabajarse y lo reprogramado vuelve a la fila. Lo cerrado no tiene paso
+// siguiente: tocarlo abre el menú, que permite reabrirlo (D-218).
 //
 // El servidor sigue validando cada transición; esto solo elige cuál pedir.
 
@@ -63,4 +63,19 @@ export function caminoA(desde: TaskStatus, hasta: TaskStatus): TaskStatus[] | nu
     }
   }
   return null;
+}
+
+/**
+ * D-218: la tarea principal depende de sus subtareas. Cuando una subtarea
+ * empieza (o se termina sin haber pasado por «Trabajando» a ojos del padre),
+ * la principal arranca sola; y si estaba «Hecho» y una subtarea se reabre,
+ * la principal vuelve a «Trabajando». Devuelve los pasos que debe dar el
+ * padre (por transiciones válidas), o [] si no le toca moverse. Bloqueada y
+ * cancelada no se tocan: son decisiones de la persona.
+ */
+export function pasosParaArrancarPadre(estadoHija: TaskStatus, estadoPadre: TaskStatus): TaskStatus[] {
+  if (estadoHija !== "InProgress" && estadoHija !== "Completed") return [];
+  if (estadoPadre === "Pending" || estadoPadre === "Rescheduled") return caminoA(estadoPadre, "InProgress") ?? [];
+  if (estadoPadre === "Completed" && estadoHija === "InProgress") return ["InProgress"];
+  return [];
 }

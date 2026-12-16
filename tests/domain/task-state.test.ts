@@ -6,9 +6,13 @@ test("canTransition: Pending -> InProgress permitido", () => {
   assert.strictEqual(canTransition("Pending", "InProgress"), true);
 });
 
-test("canTransition: Completed -> cualquier cosa NO permitido (estado terminal)", () => {
-  assert.strictEqual(canTransition("Completed", "InProgress"), false);
-  assert.strictEqual(canTransition("Completed", "Pending"), false);
+test("canTransition: lo hecho se reabre y lo cancelado vuelve (D-218), pero no se salta hacia delante", () => {
+  assert.strictEqual(canTransition("Completed", "InProgress"), true);
+  assert.strictEqual(canTransition("Completed", "Pending"), true);
+  assert.strictEqual(canTransition("Cancelled", "Pending"), true);
+  assert.strictEqual(canTransition("InProgress", "Pending"), true);
+  assert.strictEqual(canTransition("Pending", "Completed"), false);
+  assert.strictEqual(canTransition("Cancelled", "Completed"), false);
 });
 
 test("isOverdue: tarea Pending con due en el pasado es overdue", () => {
@@ -36,7 +40,7 @@ test("evaluateTransition: permite completar cuando todas las dependencias están
 });
 
 test("evaluateTransition: transición inválida es rechazada con mensaje", () => {
-  const r = evaluateTransition({ status: "Completed", deps: [] }, "Pending", {});
+  const r = evaluateTransition({ status: "Pending", deps: [] }, "Completed", {});
   assert.strictEqual(r.ok, false);
   assert.match(r.message ?? "", /no permitida/);
 });

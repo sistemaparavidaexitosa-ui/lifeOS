@@ -239,3 +239,34 @@ test("normalizar al guardar: nombres en español y mayúsculas, sin tocar textos
   assert.equal(normalizarFormula("hola"), "hola");
   assert.equal(normalizarFormula("=1+"), "=1+");
 });
+
+import { datosDeRango, leerRango, sanearHoja as sanear2, insertarOBorrar as ib2 } from "../../src/lib/domain/execution/hoja-calculo.ts";
+
+test("D-218: datos de una gráfica desde un rango (encabezados, fórmulas, una sola columna)", () => {
+  const h = hoja({ A1: "Mes", B1: "Ventas", C1: "Gastos", A2: "Ene", B2: "$1,200", C2: "=B2/2", A3: "Feb", B3: "1500", C3: "x", A4: "", B4: "" });
+  assert.deepEqual(datosDeRango(h, leerRango("A1:C4")!), {
+    columnas: ["Mes", "Ventas", "Gastos"],
+    filas: [["Ene", "1200", "600"], ["Feb", "1500", ""]]
+  });
+  // Sin encabezados (todo números): series por letra.
+  const n = hoja({ A1: "Ene", B1: "3", A2: "Feb", B2: "4" });
+  assert.deepEqual(datosDeRango(n, leerRango("A1:B2")!).columnas, ["", "B"]);
+  // Una columna: etiquetas 1, 2, 3; el porcentaje como 15, no 0.15.
+  const u = hoja({ B1: "15%", B2: "30%" });
+  assert.deepEqual(datosDeRango(u, leerRango("B1:B2")!), { columnas: ["", "B"], filas: [["1", "15"], ["2", "30"]] });
+  assert.equal(leerRango("$A$1:b3")?.r2, 2);
+  assert.equal(leerRango("hola"), null);
+});
+
+test("D-218: las gráficas de la hoja se sanean y siguen a sus datos al insertar o borrar", () => {
+  const s = sanear2({ celdas: { A1: "x" }, graficas: [{ id: "g1", forma: "lineas", rango: "a1:b4", titulo: "T" }, { rango: "nada" }, { forma: "raro", rango: "C1:C2" }] });
+  assert.deepEqual(s.graficas, [
+    { id: "g1", titulo: "T", forma: "lineas", rango: "A1:B4" },
+    { id: "g2", titulo: "", forma: "barras", rango: "C1:C2" }
+  ]);
+  const h = { ...hoja({ A1: "x" }), graficas: [{ id: "a", titulo: "", forma: "barras" as const, rango: "A1:B4" }, { id: "b", titulo: "", forma: "barras" as const, rango: "A6:B6" }] };
+  const mas = ib2(h, "fila", 0, 1);
+  assert.deepEqual(mas.graficas?.map((g) => g.rango), ["A2:B5", "A7:B7"]);
+  const menos = ib2(h, "fila", 5, -1);
+  assert.deepEqual(menos.graficas?.map((g) => g.rango), ["A1:B4"], "la que se quedó sin datos se va");
+});

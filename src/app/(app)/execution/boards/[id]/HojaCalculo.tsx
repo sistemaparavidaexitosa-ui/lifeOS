@@ -8,7 +8,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import MenuSurface from "@/components/MenuSurface";
-import type { Bloque } from "@/lib/domain/execution/board-bloques.ts";
+import { NOMBRE_FORMA, nuevoId, type Bloque, type FormaGrafica } from "@/lib/domain/execution/board-bloques.ts";
+import Grafica from "./Grafica";
 import {
   admiteReferencia,
   alineacionDe,
@@ -16,6 +17,10 @@ import {
   autosuma,
   calcular,
   clave,
+  datosDeRango,
+  leerRango,
+  MAX_GRAFICAS_HOJA,
+  type GraficaHoja,
   esError,
   formatoDe,
   funcionesSugeridas,
@@ -85,6 +90,82 @@ function HojaLectura({ b, calc }: { b: BloqueHoja; calc: ReturnType<typeof calcu
           </table>
         </div>
       )}
+      <GraficasDeHoja b={b} />
+    </div>
+  );
+}
+
+// ── Gráficas desde la hoja (D-218) ───────────────────────────────────────────
+
+const FORMAS: FormaGrafica[] = ["barras", "lineas", "area", "pastel"];
+
+/**
+ * Las gráficas leen su rango de la hoja en cada dibujo: cambiar un número la
+ * redibuja. Editable: título, tipo, «usar la selección» y quitar.
+ */
+function GraficasDeHoja({
+  b,
+  seleccion,
+  onCambio
+}: {
+  b: BloqueHoja;
+  /** La selección actual de la hoja («B2:D7»), para volver a apuntar una gráfica. */
+  seleccion?: string;
+  onCambio?: (graficas: GraficaHoja[]) => void;
+}) {
+  const graficas = b.graficas ?? [];
+  if (!graficas.length) return null;
+  const cambiar = (id: string, cambio: Partial<GraficaHoja>) => onCambio?.(graficas.map((g) => (g.id === id ? { ...g, ...cambio } : g)));
+  return (
+    <div className="hc-graficas">
+      {graficas.map((g) => {
+        const rango = leerRango(g.rango);
+        const datos = rango ? datosDeRango(b, rango) : { columnas: ["", ""], filas: [] };
+        const conDatos = datos.filas.some((f) => f.slice(1).some((v) => v !== ""));
+        return (
+          <figure key={g.id} className="bd-grafica hc-grafica">
+            {onCambio ? (
+              <input
+                className="bd-tabla-titulo"
+                value={g.titulo}
+                maxLength={200}
+                placeholder="Título de la gráfica"
+                aria-label="Título de la gráfica"
+                onChange={(e) => cambiar(g.id, { titulo: e.target.value })}
+              />
+            ) : (
+              g.titulo && <figcaption className="bd-tabla-titulo">{g.titulo}</figcaption>
+            )}
+            {onCambio && (
+              <div className="bd-grafica-barra bd-no-imprimir">
+                <div className="bd-segmentos" role="radiogroup" aria-label="Tipo de gráfica">
+                  {FORMAS.map((f) => (
+                    <button key={f} type="button" role="radio" aria-checked={g.forma === f} className="bd-segmento" onClick={() => cambiar(g.id, { forma: f })}>
+                      {NOMBRE_FORMA[f]}
+                    </button>
+                  ))}
+                </div>
+                <span className="hc-grafica-rango" title="Los datos de la gráfica">
+                  Datos: {g.rango}
+                </span>
+                {seleccion && seleccion !== g.rango && seleccion.includes(":") && (
+                  <button type="button" className="bd-mini" onClick={() => cambiar(g.id, { rango: seleccion })}>
+                    Usar {seleccion}
+                  </button>
+                )}
+                <button type="button" className="bd-mini hc-quitar" onClick={() => onCambio(graficas.filter((x) => x.id !== g.id))}>
+                  Quitar
+                </button>
+              </div>
+            )}
+            {conDatos ? (
+              <Grafica forma={g.forma} columnas={datos.columnas} filas={datos.filas} titulo={g.titulo} />
+            ) : (
+              <p className="bd-ayuda">Sin números en {g.rango}. Elige en la hoja las etiquetas (primera columna) y los valores, y pulsa «Usar…».</p>
+            )}
+          </figure>
+        );
+      })}
     </div>
   );
 }
@@ -125,7 +206,21 @@ function HojaEditable({ b, calc, onCambio }: { b: BloqueHoja; calc: ReturnType<t
     if (extremo.c >= b.columnas || extremo.r >= b.filas) setExtremo(ajustar(extremo));
   }, [b.columnas, b.filas, activa, extremo]);
 
-  const datos = (): DatosHoja => ({ columnas: b.columnas, filas: b.filas, celdas: b.celdas, estilos: b.estilos, anchos: b.anchos });
+  const datos = (): DatosHoja => ({ columnas: b.columnas, filas: b.filas, celdas: b.celdas, estilos: b.estilos, anchos: b.anchos, graficas: b.graficas });
+
+  /** Una gráfica nueva con lo elegido; con una sola celda, con todo lo que tiene la hoja. */
+  function insertarGrafica() {
+    const graficas = b.graficas ?? [];
+    if (graficas.length >= MAX_GRAFICAS_HOJA) return;
+    let rango = g;
+    if (g.c1 === g.c2 && g.r1 === g.r2) {
+      const usado = rangoUsado(b);
+      if (!usado.filas) return;
+      rango = { c1: 0, r1: 0, c2: Math.max(0, usado.columnas - 1), r2: usado.filas - 1 };
+    }
+    aplicar({ ...datos(), graficas: [...graficas, { id: nuevoId(), titulo: b.titulo ? `${b.titulo}` : "", forma: "barras", rango: nombreRango(rango).includes(":") ? nombreRango(rango) : `${nombreRango(rango)}:${nombreRango(rango)}` }] });
+    requestAnimationFrame(() => marco.current?.closest(".hc")?.querySelector(".hc-grafica:last-child")?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  }
   function aplicar(nuevo: DatosHoja) {
     deshacer.current.push(datos());
     if (deshacer.current.length > 100) deshacer.current.shift();
@@ -596,6 +691,19 @@ function HojaEditable({ b, calc, onCambio }: { b: BloqueHoja; calc: ReturnType<t
         >
           Σ
         </button>
+        <button
+          type="button"
+          className="hc-herr hc-texto-herr"
+          title="Gráfica con las celdas elegidas (etiquetas en la primera columna)"
+          disabled={(b.graficas?.length ?? 0) >= MAX_GRAFICAS_HOJA || !Object.keys(b.celdas).length}
+          onClick={insertarGrafica}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden style={{ marginRight: 5 }}>
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+          </svg>
+          Gráfica
+        </button>
+        <span className="hc-sep" aria-hidden />
         <button type="button" className="hc-herr hc-texto-herr" onClick={(e) => setMenu({ anchor: e.currentTarget, eje: "fila", i: activa.r })}>
           Fila {activa.r + 1}
         </button>
@@ -801,6 +909,8 @@ function HojaEditable({ b, calc, onCambio }: { b: BloqueHoja; calc: ReturnType<t
         </button>
         {resumen && <span className="hc-resumen" aria-live="polite">{resumen}</span>}
       </div>
+
+      <GraficasDeHoja b={b} seleccion={nombreRango(g)} onCambio={(graficas) => aplicar({ ...datos(), graficas })} />
 
       {menu && (
         <MenuSurface anchor={menu.anchor} onClose={() => setMenu(null)} label={menu.eje === "fila" ? "Filas" : "Columnas"} align="start" width={240}>

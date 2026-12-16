@@ -4442,3 +4442,35 @@ implementa:
     con fórmulas (presupuestos, cotizaciones).
   - De paso: la pizarra ya no borra su caja elegida si se pulsa Supr con el
     foco en otro bloque; el aviso «X insertado» decía «Tabla insertado».
+- **D-218 · Tareas: niveles como MS Project, estados con vuelta atrás, la
+  principal arranca con sus subtareas; arrastre corregido; gráficas desde la
+  hoja.** (2026-12-16)
+  - **Sangría y negritas.** Las subtareas nunca entraron: el CSS suponía
+    22 px por nivel pero la fila no los aplicaba (solo se veía una línea
+    fina). Ahora cada nivel entra `--xr-sangria` (24 px), la principal va en
+    negritas y la que tiene subtareas en seminegritas, como las tareas
+    resumen de MS Project. Las listas planas (por estado/fecha) sin sangría.
+  - **Vuelta atrás (cambia BR de «lo hecho no vuelve»).** Hecho → Trabajando
+    o Sin empezar («Reabrir»); Cancelada → Sin empezar; Trabajando/Bloqueada
+    → Sin empezar. Sigue prohibido SALTAR hacia delante (Sin empezar → Hecho).
+    El menú del círculo separa lo que va hacia atrás. `completed_at` se
+    limpia al reabrir.
+  - **La principal depende de sus subtareas.** Si una subtarea empieza (o se
+    termina), la principal Sin empezar/Reprogramada pasa sola a Trabajando;
+    si una se reabre, la principal Hecha vuelve a Trabajando. Sube por la
+    cadena. En el servidor (`arrancarPadre`, en los tres caminos: menú/
+    círculo, ✅ en el hilo y automatizaciones) y en pantalla al instante,
+    con un solo «Deshacer» para las dos. Bloqueada y Cancelada no se tocan.
+    No se cierra la principal sola: eso sigue siendo la propuesta «¿La
+    cierras también?».
+  - **Arrastre.** En la app se desplaza `<body>`, no la ventana: el arrastre
+    medía con `window.scrollY` (siempre 0), así que si la página se movía la
+    línea quedaba lejos y el desplazamiento automático en los bordes nunca
+    funcionó. Ahora usa el contenedor que de verdad se desplaza, se recalcula
+    al desplazarse, y la línea se pinta donde cae la tarea (pegada a la fila
+    de abajo si queda a su nivel), no siempre bajo la de arriba.
+  - **Gráficas desde la hoja.** Botón «Gráfica» con las celdas elegidas
+    (primera columna = etiquetas, primera fila = nombres si es texto). Viven
+    en la hoja y leen su rango en cada dibujo: cambiar un número la
+    redibuja; insertar/borrar filas mueve el rango como una fórmula. Hasta 6
+    por hoja; van en el PDF, no en el .xlsx.

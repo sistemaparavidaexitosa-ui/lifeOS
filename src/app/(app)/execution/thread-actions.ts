@@ -10,6 +10,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/data/session";
 import { evaluateTransition } from "@/lib/domain/task-state.ts";
+import { arrancarPadre } from "@/lib/data/estado-tarea";
 import { DONE_EMOJI } from "@/lib/domain/execution/reactions.ts";
 import { presetDate, type ReminderPreset } from "@/lib/domain/execution/reminders.ts";
 
@@ -109,6 +110,8 @@ export async function reactDone(commentId: string, taskId: string, intent: "add"
   await supabase
     .from("audit_log")
     .insert({ user_id: user.id, action: "task.status", object: taskId, meta: { to: "Completed", via: "reaction" } });
+  // D-218: terminar una subtarea arranca la principal si no había empezado.
+  if (task.parent_task_id) await arrancarPadre(supabase, user.id, task.parent_task_id, "Completed");
 
   revalidatePath("/execution");
   revalidatePath("/home");

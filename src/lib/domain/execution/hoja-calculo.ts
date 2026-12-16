@@ -22,6 +22,18 @@ export interface EstiloCelda {
   a?: Alineacion;
 }
 
+/** Una gráfica que lee un rango de la hoja y se redibuja cuando cambia (D-218). */
+export interface GraficaHoja {
+  id: string;
+  titulo: string;
+  forma: "barras" | "lineas" | "area" | "pastel";
+  /** «A1:C6». La primera columna son las etiquetas; la primera fila, si es texto, los nombres de las series. */
+  rango: string;
+}
+
+export const MAX_GRAFICAS_HOJA = 6;
+const FORMAS_GRAFICA: readonly GraficaHoja["forma"][] = ["barras", "lineas", "area", "pastel"];
+
 export interface DatosHoja {
   columnas: number;
   filas: number;
@@ -30,6 +42,7 @@ export interface DatosHoja {
   estilos: Record<string, EstiloCelda>;
   /** Ancho de cada columna en px (los que falten, el inicial). */
   anchos: number[];
+  graficas?: GraficaHoja[];
 }
 
 export const HOJA = {
@@ -1015,6 +1028,10 @@ export function insertarOBorrar(h: DatosHoja, eje: Eje, indice: number, cantidad
     if (cantidad > 0) anchos.splice(indice, 0, ...Array<number>(cantidad).fill(HOJA.anchoInicial));
     else anchos.splice(indice, n);
   }
+  // Las gráficas siguen a sus datos, como una fórmula; si se borraron enteros, se van.
+  const graficas = h.graficas
+    ?.map((g) => ({ ...g, rango: ajustarFormula(`=${g.rango}`, eje, indice, cantidad).slice(1) }))
+    .filter((g) => leerRango(g.rango));
   const total = eje === "fila" ? h.filas : h.columnas;
   const max = eje === "fila" ? HOJA.maxFilas : HOJA.maxColumnas;
   const nuevoTotal = Math.max(1, Math.min(max, total + cantidad));
@@ -1024,7 +1041,8 @@ export function insertarOBorrar(h: DatosHoja, eje: Eje, indice: number, cantidad
     estilos,
     anchos: anchos.slice(0, eje === "columna" ? nuevoTotal : undefined),
     filas: eje === "fila" ? nuevoTotal : h.filas,
-    columnas: eje === "columna" ? nuevoTotal : h.columnas
+    columnas: eje === "columna" ? nuevoTotal : h.columnas,
+    ...(graficas ? { graficas } : {})
   };
 }
 
@@ -1135,6 +1153,21 @@ export function sanearHoja(o: Record<string, unknown>): DatosHoja {
   const anchos = Array.isArray(o.anchos)
     ? o.anchos.slice(0, columnas).map((a) => entero(a, HOJA.anchoMin, HOJA.anchoMax, HOJA.anchoInicial))
     : [];
+  const graficas: GraficaHoja[] = [];
+  if (Array.isArray(o.graficas)) {
+    for (const x of o.graficas.slice(0, MAX_GRAFICAS_HOJA)) {
+      if (!x || typeof x !== "object") continue;
+      const g = x as Record<string, unknown>;
+      const rango = typeof g.rango === "string" ? leerRango(g.rango.toUpperCase()) : null;
+      if (!rango) continue;
+      graficas.push({
+        id: typeof g.id === "string" && /^[\w-]{1,64}$/.test(g.id) ? g.id : `g${graficas.length + 1}`,
+        titulo: typeof g.titulo === "string" ? g.titulo.slice(0, 200) : "",
+        forma: typeof g.forma === "string" && (FORMAS_GRAFICA as readonly string[]).includes(g.forma) ? (g.forma as GraficaHoja["forma"]) : "barras",
+        rango: `${clave(rango.c1, rango.r1)}:${clave(rango.c2, rango.r2)}`
+      });
+    }
+  }
   // Lo que la IA no rellenó: un par de filas y columnas libres alrededor.
   const vieneDeIa = !(o.celdas && typeof o.celdas === "object");
   return {
@@ -1142,8 +1175,57 @@ export function sanearHoja(o: Record<string, unknown>): DatosHoja {
     filas: vieneDeIa ? Math.min(HOJA.maxFilas, Math.max(filas, filasMin + 3)) : filas,
     celdas,
     estilos,
-    anchos
+    anchos,
+    ...(graficas.length ? { graficas } : {})
   };
+}
+
+/** «B2:D7» (o «B2») → rango; null si no se lee. */
+export function leerRango(texto: string): Rango | null {
+  const [a, b = a] = texto.trim().split(":");
+  const p = a ? leerClave(a.replace(/\$/g, "")) : null;
+  const q = b ? leerClave(b.replace(/\$/g, "")) : null;
+  if (!p || !q) return null;
+  if (Math.max(p.c, q.c) >= HOJA.maxColumnas || Math.max(p.r, q.r) >= HOJA.maxFilas) return null;
+  return rangoEntre(p, q);
+}
+
+/**
+ * Lo que dibuja una gráfica a partir de un rango: columnas (nombres) y filas
+ * (etiqueta + un número por serie), el formato que espera `datosDeGrafica`.
+ * La primera columna son las etiquetas. La primera fila son los nombres de las
+ * series si tiene texto; si son todo números, son datos y las series se llaman
+ * por su letra. Con una sola columna, las etiquetas son 1, 2, 3…
+ */
+export function datosDeRango(h: DatosHoja, g: Rango): { columnas: string[]; filas: string[][] } {
+  const calc = calcular(h);
+  const texto = (c: number, r: number) => {
+    const k = clave(c, r);
+    return mostrar(calc.valor(c, r), formatoDe(h.celdas[k], h.estilos[k]));
+  };
+  // Los números van crudos (12000, no «$12,000.00»; 0.15 de un porcentaje, como 15).
+  const numero = (c: number, r: number) => {
+    const v = calc.valor(c, r);
+    if (typeof v !== "number") return "";
+    const k = clave(c, r);
+    return String(formatoDe(h.celdas[k], h.estilos[k]) === "porcentaje" ? Number((v * 100).toPrecision(12)) : v);
+  };
+  const unaColumna = g.c1 === g.c2;
+  const cSeries = unaColumna ? [g.c1] : Array.from({ length: g.c2 - g.c1 }, (_, i) => g.c1 + 1 + i);
+  const cabecera = g.r2 > g.r1 && cSeries.some((c) => {
+    const v = calc.valor(c, g.r1);
+    return typeof v === "string" && v.trim() !== "";
+  });
+  const desde = cabecera ? g.r1 + 1 : g.r1;
+  const columnas = [unaColumna ? "" : cabecera ? texto(g.c1, g.r1) : "", ...cSeries.map((c) => (cabecera ? texto(c, g.r1) || letra(c) : letra(c)))];
+  const filas: string[][] = [];
+  for (let r = desde; r <= g.r2; r++) {
+    const etiqueta = unaColumna ? String(r - desde + 1) : texto(g.c1, r);
+    const valores = cSeries.map((c) => numero(c, r));
+    if (!etiqueta && valores.every((v) => v === "")) continue;
+    filas.push([etiqueta, ...valores]);
+  }
+  return { columnas, filas };
 }
 
 /** El rectángulo que de verdad tiene algo: para exportar sin filas vacías de sobra. */

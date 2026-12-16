@@ -30,7 +30,7 @@ import {
   type SortKey
 } from "@/lib/domain/board.ts";
 import type { TaskStatus, Priority } from "@/lib/domain/types.ts";
-import { caminoA, siguientePaso, textoDelPaso } from "@/lib/domain/execution/avance.ts";
+import { caminoA, pasosParaArrancarPadre, siguientePaso, textoDelPaso } from "@/lib/domain/execution/avance.ts";
 import {
   RAPIDOS,
   filtrosDeRapido,
@@ -458,9 +458,8 @@ export default function BoardShell({
 /**
  * Cambios de estado con «Deshacer».
  *
- * La máquina de estados no tiene vuelta atrás (lo hecho no se deshace en el
- * servidor), así que deshacer no puede ser «guardar y luego revertir». Es
- * esperar: el cambio se pinta al instante y se guarda a los 4 s. Varios
+ * Deshacer no es «guardar y luego revertir» (eso dejaría historia, avisos y
+ * automatizaciones de un cambio que nunca fue). Es esperar: el cambio se pinta al instante y se guarda a los 4 s. Varios
  * toques seguidos sobre la misma tarea se encadenan (Sin empezar → Trabajando
  * → Hecho) en una sola espera y un solo aviso. Al salir de la página, lo
  * pendiente se guarda de inmediato.
@@ -468,7 +467,8 @@ export default function BoardShell({
 function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<React.SetStateAction<BoardTask[]>>) {
   const ESPERA_MS = 4000;
   const router = useRouter();
-  const pendientes = useRef(new Map<string, { original: TaskStatus; pasos: TaskStatus[]; timer: number }>());
+  /** `derivados`: las principales que arrancaron solas con esta subtarea (D-218); se pintan ya y las guarda el servidor. */
+  const pendientes = useRef(new Map<string, { original: TaskStatus; pasos: TaskStatus[]; timer: number; derivados: { id: string; original: TaskStatus; status: TaskStatus }[] }>());
   const [retenidas, setRetenidas] = useState<Map<string, TaskStatus>>(new Map());
   const tareas = useRef(tasks);
   tareas.current = tasks;
@@ -476,9 +476,11 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
   /** Superpone a una lista del servidor los estados que aún no se guardan. */
   const conPendientes = useCallback((lista: BoardTask[]) => {
     if (!pendientes.current.size) return lista;
+    const derivados = new Map<string, TaskStatus>();
+    for (const p of pendientes.current.values()) for (const d of p.derivados) derivados.set(d.id, d.status);
     return lista.map((t) => {
       const p = pendientes.current.get(t.id);
-      const ultimo = p?.pasos[p.pasos.length - 1];
+      const ultimo = p?.pasos[p.pasos.length - 1] ?? derivados.get(t.id);
       return ultimo ? { ...t, status: ultimo } : t;
     });
   }, []);
@@ -499,7 +501,7 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
    * las encola de una en una y lo que seguía en cola al salir se perdía.
    */
   const enviar = useCallback(
-    (cambios: { id: string; pasos: TaskStatus[]; original: TaskStatus }[]) => {
+    (cambios: { id: string; pasos: TaskStatus[]; original: TaskStatus; derivados: { id: string; original: TaskStatus }[] }[]) => {
       const revertir = (id: string, a: TaskStatus, detalle: string) => {
         pintar(id, a);
         const titulo = tareas.current.find((t) => t.id === id)?.title;
@@ -520,7 +522,11 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
           // Lo que sí se guardó se queda; lo demás vuelve atrás y se explica.
           for (const res of datos.resultados ?? []) {
             const c = cambios.find((x) => x.id === res.id);
-            if (res.error && c) revertir(res.id, res.ultimo ?? c.original, res.error);
+            if (res.error && c) {
+              revertir(res.id, res.ultimo ?? c.original, res.error);
+              // Si la subtarea no llegó a empezar, la principal tampoco.
+              if (!res.ultimo) for (const d of c.derivados) pintar(d.id, d.original);
+            }
           }
           // El resto de la página (avance del proyecto, Home) se pone al día.
           if (document.visibilityState === "visible") router.refresh();
@@ -528,7 +534,10 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
         .catch((e) => {
           // Sin red o con la página ya cerrada. Si sigue viva, nada se guardó.
           if (document.visibilityState !== "visible") return;
-          for (const c of cambios) revertir(c.id, c.original, e instanceof Error ? e.message : "Sin conexión");
+          for (const c of cambios) {
+            revertir(c.id, c.original, e instanceof Error ? e.message : "Sin conexión");
+            for (const d of c.derivados) pintar(d.id, d.original);
+          }
         });
     },
     [pintar, router]
@@ -541,7 +550,7 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
       window.clearTimeout(p.timer);
       pendientes.current.delete(id);
       publicar();
-      enviar([{ id, pasos: p.pasos, original: p.original }]);
+      enviar([{ id, pasos: p.pasos, original: p.original, derivados: p.derivados }]);
     },
     [enviar, publicar]
   );
@@ -550,18 +559,40 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
     (id: string, to: TaskStatus) => {
       const t = tareas.current.find((x) => x.id === id);
       if (!t || t.status === to) return;
-      const p = pendientes.current.get(id) ?? { original: t.status, pasos: [], timer: 0 };
+      const p = pendientes.current.get(id) ?? { original: t.status, pasos: [], timer: 0, derivados: [] };
       window.clearTimeout(p.timer);
       p.pasos.push(to);
       p.timer = window.setTimeout(() => guardar(id), ESPERA_MS);
       pendientes.current.set(id, p);
       pintar(id, to);
+      // D-218: la principal depende de sus subtareas. Si esta empieza, su
+      // principal (y la de arriba) arranca ya en pantalla; el servidor hace lo
+      // mismo al guardar, y «Deshacer» devuelve las dos.
+      const arrancadas: string[] = [];
+      let estadoHija = to;
+      let padreId = t.parentTaskId;
+      while (padreId) {
+        const padre = tareas.current.find((x) => x.id === padreId);
+        if (!padre || pendientes.current.has(padre.id)) break;
+        const ya = p.derivados.find((d) => d.id === padre.id);
+        const pasos = pasosParaArrancarPadre(estadoHija, ya?.status ?? padre.status);
+        if (!pasos.length) break;
+        const final = pasos[pasos.length - 1]!;
+        if (ya) ya.status = final;
+        else p.derivados.push({ id: padre.id, original: padre.status, status: final });
+        pintar(padre.id, final);
+        arrancadas.push(padre.title);
+        estadoHija = final;
+        padreId = padre.parentTaskId;
+      }
       publicar();
       if (to === "Completed") proponerCerrarPadre(id);
       aviso({
         id: `estado-${id}`,
         mensaje: t.title,
-        detalle: to === "Completed" || to === "InProgress" || to === "Pending" ? textoDelPaso(to) : STATUS_META[to].label,
+        detalle:
+          (to === "Completed" || to === "InProgress" || to === "Pending" ? textoDelPaso(to) : STATUS_META[to].label) +
+          (arrancadas.length ? ` · «${arrancadas[0]}» también arrancó` : ""),
         duracion: ESPERA_MS,
         accion: {
           etiqueta: "Deshacer",
@@ -571,6 +602,7 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
             window.clearTimeout(q.timer);
             pendientes.current.delete(id);
             pintar(id, q.original);
+            for (const d of [...q.derivados].reverse()) pintar(d.id, d.original);
             publicar();
             const padre = tareas.current.find((x) => x.id === id)?.parentTaskId;
             if (padre) cerrarAviso(`cerrar-${padre}`);
@@ -624,7 +656,7 @@ function useCambiosConDeshacer(tasks: BoardTask[], setTasks: React.Dispatch<Reac
       const cambios = [...pendientes.current].map(([id, p]) => {
         window.clearTimeout(p.timer);
         cerrarAviso(`estado-${id}`);
-        return { id, pasos: p.pasos, original: p.original };
+        return { id, pasos: p.pasos, original: p.original, derivados: p.derivados };
       });
       pendientes.current.clear();
       publicar();
