@@ -1075,3 +1075,39 @@ body.pz-completa-abierta .xr-avisos { z-index: 76; }
 .hc-operador:active { background: var(--accent, #8b7cf6); }
 .hc-operadores-celda { margin-left: auto; padding: 0 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .hc-pie { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+
+/* ── Zoom de la hoja (D-220): todo el tamaño sale de --hc-z ───────────── */
+.hc-simple { --hc-z: 1; --hc-alto: 30px; }
+@media (pointer: coarse) { .hc-simple { --hc-alto: 36px; } }
+/* Dos dedos son del zoom de la hoja, no del de la página; uno sigue desplazando. */
+.hc-simple .hc-marco { touch-action: pan-x pan-y; }
+.hc-simple .hc-tabla th,
+.hc-simple .hc-tabla td {
+  height: calc(var(--hc-alto) * var(--hc-z));
+  line-height: calc(var(--hc-alto) * var(--hc-z) - 1px);
+}
+.hc-simple .hc-tabla th { font-size: calc(11.5px * var(--hc-z)); padding: 0 calc(7px * var(--hc-z)); }
+.bd-pagina .hc-simple .hc-celda {
+  height: calc(var(--hc-alto) * var(--hc-z) - 1px);
+  padding: 0 calc(8px * var(--hc-z));
+  font-size: calc(15px * var(--hc-z));
+}
+/* Al escribir, nunca menos de 16 px: iOS acercaría toda la página. */
+@media (pointer: coarse) {
+  .bd-pagina .hc-simple .hc-celda:focus { font-size: max(16px, calc(15px * var(--hc-z))); }
+}
+.hc-cabecera { display: flex; align-items: flex-start; gap: 10px; margin: 2px 0 8px; }
+.hc-cabecera .hc-ayuda { flex: 1; margin: 0; }
+.hc-zoom {
+  flex: none; display: inline-flex; align-items: center;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface2, #222); overflow: hidden;
+}
+.hc-zoom button {
+  all: unset; box-sizing: border-box; height: 34px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text, #fff); touch-action: manipulation;
+}
+.hc-zoom .hc-zoom-boton { width: 38px; font-size: 20px; font-weight: 600; }
+.hc-zoom .hc-zoom-boton:disabled { opacity: 0.35; cursor: default; }
+.hc-zoom .hc-zoom-valor { min-width: 50px; padding: 0 4px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted) !important; }
+.hc-zoom button:active:not(:disabled) { background: color-mix(in srgb, var(--accent, #6161ff) 30%, transparent); }

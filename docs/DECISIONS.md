@@ -4486,3 +4486,10 @@ implementa:
   cabecera. El motor, el formato guardado, la exportación y las gráficas no
   cambian; se quitaron la selección por rangos, el tirador, la barra de
   formato y Ctrl+Z propio.
+- **D-220 · Zoom en la hoja de cálculo.** (2026-12-16) Botones − / % / +
+  (60 %–200 %; tocar el % vuelve a 100 %) y pellizco con dos dedos sobre las
+  celdas, que deja quieto el punto entre los dedos y no acerca la página
+  (`touch-action: pan-x pan-y`; un dedo sigue desplazando). Todo el tamaño
+  sale de `--hc-z`; durante el pellizco se cambia en el DOM sin re-render.
+  Es del dispositivo (localStorage), no se guarda en la hoja. Al escribir en
+  el teléfono la letra no baja de 16 px, para que iOS no acerque la página.
