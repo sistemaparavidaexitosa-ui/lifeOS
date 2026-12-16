@@ -5344,7 +5344,12 @@ html[data-theme="dark"] .nx-bottomnav { box-shadow: 0 1px 0 rgba(255, 255, 255, 
    (D-211): es una capa opaca que tapa la pantalla, y fundirlo desde 0 dejaba
    ver Home a través durante un cuarto de segundo — el «doble salto» otra vez.
    Tiene su propia entrada (`.ag-entra`) cuando se abre con el botón. */
-.nx-contenido > :not(.ag-shell) { animation: nx-entra 260ms var(--ease-out) both; }
+/* `backwards`, no `both`: con `both` la página se quedaba con
+   `transform: translateY(0)` para siempre, y un transform convierte al
+   contenedor en la referencia de todo lo `position: fixed` de dentro (menús,
+   hojas inferiores, pantalla completa). Con la página desplazada, el menú
+   «Añadir bloque» de un board salía miles de px por encima de la pantalla. */
+.nx-contenido > :not(.ag-shell) { animation: nx-entra 260ms var(--ease-out) backwards; }
 @keyframes nx-entra { from { opacity: 0; transform: translateY(6px); } }
 
 @media (prefers-reduced-motion: reduce) {
