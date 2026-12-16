@@ -4,7 +4,7 @@
 // celdas que son campos de texto, fórmulas con «=» (+ − × ÷, SUMA…) y
 // gráficas desde la hoja. El motor (puro y probado) vive en hoja-calculo.ts.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import MenuSurface from "@/components/MenuSurface";
 import { NOMBRE_FORMA, nuevoId, type Bloque, type FormaGrafica } from "@/lib/domain/execution/board-bloques.ts";
 import Grafica from "./Grafica";
@@ -171,11 +171,121 @@ const OPERADORES: { texto: string; inserta: string; etiqueta: string }[] = [
   { texto: ")", inserta: ")", etiqueta: "Cerrar paréntesis" }
 ];
 
+// ── Zoom (D-220) ─────────────────────────────────────────────────────────────
+// Botones − / % / + y pellizco con dos dedos sobre las celdas. Todo el tamaño
+// sale de una variable CSS (`--hc-z`): durante el pellizco se cambia en el DOM
+// directamente (sin re-render, para que vaya fluido) y al soltar se guarda.
+// Es del dispositivo, no de la hoja: se recuerda en este navegador.
+
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 2;
+const PASOS_ZOOM = [0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2];
+const CLAVE_ZOOM = "lifeos:hoja-zoom";
+const acotarZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
+
+function useZoomHoja(raiz: React.RefObject<HTMLDivElement | null>, marco: React.RefObject<HTMLDivElement | null>) {
+  const [zoom, setZoomEstado] = useState(1);
+  const actual = useRef(1);
+
+  useEffect(() => {
+    const guardado = Number(localStorage.getItem(CLAVE_ZOOM));
+    if (guardado >= ZOOM_MIN && guardado <= ZOOM_MAX) {
+      actual.current = guardado;
+      setZoomEstado(guardado);
+    }
+  }, []);
+
+  /** Cambia el zoom dejando quieto el punto (x, y) del marco (en px de pantalla, relativos a él). */
+  function aplicar(z: number, x?: number, y?: number) {
+    const m = marco.current;
+    const anterior = actual.current;
+    z = acotarZoom(z);
+    if (z === anterior) return;
+    const cx = x ?? (m ? m.clientWidth / 2 : 0);
+    const cy = y ?? (m ? m.clientHeight / 2 : 0);
+    const contenidoX = m ? (m.scrollLeft + cx) / anterior : 0;
+    const contenidoY = m ? (m.scrollTop + cy) / anterior : 0;
+    actual.current = z;
+    raiz.current?.style.setProperty("--hc-z", String(z));
+    if (m) {
+      m.scrollLeft = contenidoX * z - cx;
+      m.scrollTop = contenidoY * z - cy;
+    }
+  }
+
+  function fijar(z: number) {
+    aplicar(z);
+    setZoomEstado(actual.current);
+    try {
+      localStorage.setItem(CLAVE_ZOOM, String(actual.current));
+    } catch {
+      /* modo privado: no se recuerda, y ya */
+    }
+  }
+
+  // Pellizco con dos dedos sobre las celdas.
+  useEffect(() => {
+    const m = marco.current;
+    if (!m) return;
+    let inicio: { d: number; z: number } | null = null;
+    const distancia = (t: TouchList) => Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
+    const alEmpezar = (e: TouchEvent) => {
+      if (e.touches.length === 2) inicio = { d: distancia(e.touches), z: actual.current };
+    };
+    const alMover = (e: TouchEvent) => {
+      if (!inicio || e.touches.length !== 2) return;
+      e.preventDefault();
+      const caja = m.getBoundingClientRect();
+      const x = (e.touches[0]!.clientX + e.touches[1]!.clientX) / 2 - caja.left;
+      const y = (e.touches[0]!.clientY + e.touches[1]!.clientY) / 2 - caja.top;
+      aplicar((inicio.z * distancia(e.touches)) / inicio.d, x, y);
+    };
+    const alTerminar = (e: TouchEvent) => {
+      if (!inicio || e.touches.length >= 2) return;
+      inicio = null;
+      fijar(actual.current);
+    };
+    m.addEventListener("touchstart", alEmpezar, { passive: true });
+    m.addEventListener("touchmove", alMover, { passive: false });
+    m.addEventListener("touchend", alTerminar);
+    m.addEventListener("touchcancel", alTerminar);
+    return () => {
+      m.removeEventListener("touchstart", alEmpezar);
+      m.removeEventListener("touchmove", alMover);
+      m.removeEventListener("touchend", alTerminar);
+      m.removeEventListener("touchcancel", alTerminar);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- aplicar/fijar solo leen refs
+  }, []);
+
+  const mas = () => fijar(PASOS_ZOOM.find((p) => p > actual.current + 0.001) ?? ZOOM_MAX);
+  const menos = () => fijar([...PASOS_ZOOM].reverse().find((p) => p < actual.current - 0.001) ?? ZOOM_MIN);
+  return { zoom, mas, menos, restablecer: () => fijar(1) };
+}
+
+function ControlZoom({ zoom, mas, menos, restablecer }: ReturnType<typeof useZoomHoja>) {
+  return (
+    <div className="hc-zoom bd-no-imprimir" role="group" aria-label="Zoom de la hoja">
+      <button type="button" className="hc-zoom-boton" aria-label="Alejar" disabled={zoom <= ZOOM_MIN} onClick={menos}>
+        −
+      </button>
+      <button type="button" className="hc-zoom-valor" aria-label="Zoom al 100 %" title="Volver al 100 %" onClick={restablecer}>
+        {Math.round(zoom * 100)}%
+      </button>
+      <button type="button" className="hc-zoom-boton" aria-label="Acercar" disabled={zoom >= ZOOM_MAX} onClick={mas}>
+        +
+      </button>
+    </div>
+  );
+}
+
 function HojaEditable({ b, calc, onCambio }: { b: BloqueHoja; calc: ReturnType<typeof calcular>; onCambio: (b: Bloque) => void }) {
   /** La celda que se está escribiendo y su texto (aún sin guardar). */
   const [editando, setEditando] = useState<{ k: string; texto: string } | null>(null);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; eje: Eje; i: number } | null>(null);
   const marco = useRef<HTMLDivElement>(null);
+  const raiz = useRef<HTMLDivElement>(null);
+  const zoom = useZoomHoja(raiz, marco);
 
   const datos = (): DatosHoja => ({ columnas: b.columnas, filas: b.filas, celdas: b.celdas, estilos: b.estilos, anchos: b.anchos, graficas: b.graficas });
   const cambiar = (h: DatosHoja) => onCambio({ ...b, ...h });
@@ -219,7 +329,7 @@ function HojaEditable({ b, calc, onCambio }: { b: BloqueHoja; calc: ReturnType<t
   const totalAncho = 40 + Array.from({ length: b.columnas }, (_, c) => b.anchos[c] ?? HOJA.anchoInicial).reduce((s, w) => s + w, 0);
 
   return (
-    <div className="hc hc-simple">
+    <div className="hc hc-simple" ref={raiz} style={{ "--hc-z": zoom.zoom } as React.CSSProperties}>
       <input
         data-campo=""
         className="bd-tabla-titulo"
@@ -229,9 +339,12 @@ function HojaEditable({ b, calc, onCambio }: { b: BloqueHoja; calc: ReturnType<t
         aria-label="Título de la hoja de cálculo"
         onChange={(e) => onCambio({ ...b, titulo: e.target.value })}
       />
-      <p className="hc-ayuda bd-no-imprimir">
-        Para calcular, empieza con <b>=</b>: <code>=A1+B1</code> · <code>=A1-B1</code> · <code>=A1*B1</code> · <code>=SUMA(A1:A5)</code>
-      </p>
+      <div className="hc-cabecera bd-no-imprimir">
+        <p className="hc-ayuda">
+          Para calcular, empieza con <b>=</b>: <code>=A1+B1</code> · <code>=A1-B1</code> · <code>=A1*B1</code> · <code>=SUMA(A1:A5)</code>
+        </p>
+        <ControlZoom {...zoom} />
+      </div>
 
       {editando && (
         <div className="hc-operadores bd-no-imprimir" role="toolbar" aria-label="Operaciones">
@@ -254,13 +367,13 @@ function HojaEditable({ b, calc, onCambio }: { b: BloqueHoja; calc: ReturnType<t
         </div>
       )}
 
-      <div className="hc-rejilla" ref={marco}>
-        <div className="hc-marco">
-          <table className="hc-tabla" style={{ width: totalAncho }}>
+      <div className="hc-rejilla">
+        <div className="hc-marco" ref={marco}>
+          <table className="hc-tabla" style={{ width: `calc(${totalAncho}px * var(--hc-z, 1))` }}>
             <colgroup>
-              <col style={{ width: 40 }} />
+              <col style={{ width: "calc(40px * var(--hc-z, 1))" }} />
               {Array.from({ length: b.columnas }, (_, c) => (
-                <col key={c} style={{ width: b.anchos[c] ?? HOJA.anchoInicial }} />
+                <col key={c} style={{ width: `calc(${b.anchos[c] ?? HOJA.anchoInicial}px * var(--hc-z, 1))` }} />
               ))}
             </colgroup>
             <thead>
