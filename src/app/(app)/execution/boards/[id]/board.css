@@ -1009,3 +1009,69 @@ body.pz-completa-abierta .xr-avisos { z-index: 76; }
 .hc-grafica { margin: 0; }
 .hc-grafica-rango { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hc-quitar { color: var(--danger, #e5484d); }
+
+/* ── Hoja simple (D-219): cada celda es un campo de texto ─────────────── */
+.hc-simple .hc-tabla td { padding: 0; }
+.bd-pagina .hc-simple .hc-celda {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  height: 30px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* 16 px: iOS no hace zoom al enfocar */
+  font-variant-numeric: tabular-nums;
+  text-align: inherit;
+  box-shadow: none;
+  outline: none;
+}
+.hc-simple td[data-a="der"] .hc-celda { text-align: right; }
+.hc-simple td[data-a="centro"] .hc-celda { text-align: center; }
+.hc-simple td[data-b] .hc-celda { font-weight: 700; }
+.hc-simple td[data-error] .hc-celda { color: var(--danger, #e5484d); }
+.hc-simple td[data-formula] .hc-celda { color: var(--accent, #8b7cf6); }
+.bd-pagina .hc-simple .hc-celda:focus {
+  position: relative;
+  z-index: 1;
+  background: var(--surface, #16161a);
+  color: var(--text, #fff);
+  box-shadow: inset 0 0 0 2px var(--accent, #8b7cf6);
+  text-align: left;
+}
+.hc-cabeza { all: unset; display: block; width: 100%; text-align: center; cursor: pointer; }
+.hc-ayuda { margin: 2px 0 8px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.hc-ayuda code { padding: 1px 5px; border-radius: 6px; background: var(--surface-2, #222); font-size: 12.5px; }
+.hc-operadores {
+  position: sticky;
+  top: 112px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #16161a);
+}
+.hc-operador {
+  min-width: 44px;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface-2, #26262c);
+  color: var(--text, #fff);
+  font-size: 18px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+.hc-operador:active { background: var(--accent, #8b7cf6); }
+.hc-operadores-celda { margin-left: auto; padding: 0 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.hc-pie { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }

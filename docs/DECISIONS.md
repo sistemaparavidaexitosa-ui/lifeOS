@@ -4474,3 +4474,15 @@ implementa:
     en la hoja y leen su rango en cada dibujo: cambiar un número la
     redibuja; insertar/borrar filas mueve el rango como una fórmula. Hasta 6
     por hoja; van en el PDF, no en el .xlsx.
+- **D-219 · La hoja de cálculo, simple.** (2026-12-16) La de D-217 imitaba la
+  selección de Excel (celda activa, rangos, tirador, barra de fórmulas,
+  teclado propio) y en el teléfono se trababa: no dejaba elegir celdas. La
+  persona solo quiere sumar, restar y multiplicar. Ahora cada celda es un
+  campo de texto normal (lo táctil lo hace el navegador): se toca y se
+  escribe; enfocada muestra la fórmula, fuera el resultado; se guarda al
+  salir. Una barrita = + − × ÷ SUMA ) aparece al escribir para no buscar
+  símbolos en el teclado. Enter baja (y en la última fila abre otra); pegar
+  varias celdas de Excel se reparte. Filas/columnas por el menú de su
+  cabecera. El motor, el formato guardado, la exportación y las gráficas no
+  cambian; se quitaron la selección por rangos, el tirador, la barra de
+  formato y Ctrl+Z propio.
