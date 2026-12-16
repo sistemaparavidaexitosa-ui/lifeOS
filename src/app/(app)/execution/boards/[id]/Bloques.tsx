@@ -20,6 +20,7 @@ import {
 } from "@/lib/domain/execution/board-bloques.ts";
 import Grafica from "./Grafica";
 import Pizarra from "./Pizarra";
+import HojaCalculo from "./HojaCalculo";
 import { useUrlImagen } from "./imagenes";
 
 export interface Foco {
@@ -125,6 +126,8 @@ export function BloqueVista(p: PropsBloque) {
         <ImagenBloque {...p} bloque={b} />
       ) : b.tipo === "pizarra" ? (
         <Pizarra bloque={b} editable={p.editable} onCambio={p.onCambio} />
+      ) : b.tipo === "hoja" ? (
+        <HojaCalculo bloque={b} editable={p.editable} onCambio={p.onCambio} />
       ) : b.tipo === "lista" || b.tipo === "numerada" || b.tipo === "tareas" ? (
         <ListaBloque {...p} bloque={b} />
       ) : (
@@ -674,6 +677,8 @@ export function IconoTipo({ tipo }: { tipo: TipoBloque }) {
       return <svg {...p}><path d="M4 12h16" /></svg>;
     case "imagen":
       return <svg {...p}><rect x="3.5" y="5" width="17" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 16l-5-5-8 8" /></svg>;
+    case "hoja":
+      return <svg {...p}><rect x="3.5" y="4" width="17" height="16" rx="2" /><path d="M3.5 9h17M3.5 14.5h17M9 4v16" /></svg>;
     case "pizarra":
       return <svg {...p}><rect x="3" y="4" width="7" height="5" rx="1.2" /><rect x="14" y="15" width="7" height="5" rx="1.2" /><path d="M10 6.5h3.5a2 2 0 0 1 2 2V15" /><path d="M13.5 13l2 2 2-2" /></svg>;
   }

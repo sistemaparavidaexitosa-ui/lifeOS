@@ -875,3 +875,131 @@ html[data-theme="light"] .xr-sheet-root {
 .bd-portal-pizarra { padding: 0 !important; gap: 0 !important; }
 /* Los avisos («Deshacer») por encima de la pizarra a pantalla completa. */
 body.pz-completa-abierta .xr-avisos { z-index: 76; }
+
+/* ── Hoja de cálculo (D-217) ───────────────────────────────────────────────── */
+.hc { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hc-barra {
+  display: flex; align-items: center; gap: 4px;
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.hc-barra::-webkit-scrollbar { display: none; }
+.hc-barra > * { flex: none; }
+.hc-herr {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; height: 32px; padding: 0 8px;
+  border: 0; border-radius: 8px;
+  background: var(--surface2); color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.hc-herr:disabled { opacity: 0.35; cursor: default; }
+.hc-herr[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.hc-negrita { font-weight: 800; font-family: Georgia, "Times New Roman", serif; font-size: 15px; }
+.hc-texto-herr { font-size: 13px; white-space: nowrap; }
+.hc-sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; }
+.bd-pagina .hc-select {
+  width: auto; min-height: 0; flex: none;
+  height: 32px; padding: 0 8px; border-radius: 8px;
+  background: var(--surface2); color: var(--text); font-size: 13px; font-weight: 600;
+}
+
+.hc-formula {
+  display: flex; align-items: center; gap: 0;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  overflow: hidden;
+}
+.hc-nombre {
+  flex: none; min-width: 64px; max-width: 120px; padding: 0 10px;
+  font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted);
+  border-right: 1px solid var(--line); line-height: 34px; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hc-fx { flex: none; padding: 0 8px; font-style: italic; font-weight: 600; color: var(--muted); font-size: 13px; }
+.bd-pagina .hc-formula-campo {
+  flex: 1; min-width: 0; height: 34px; padding: 0 10px 0 0;
+  font: inherit; font-size: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text); outline: none;
+}
+.hc-sugeridas { display: flex; gap: 4px; flex-wrap: wrap; }
+.hc-sugerida {
+  height: 28px; padding: 0 10px; border: 0; border-radius: 999px;
+  background: var(--surface2); color: var(--text);
+  font: inherit; font-size: 12.5px; font-weight: 650; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer;
+}
+
+.hc-rejilla { outline: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.hc-rejilla:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #6161ff) 50%, transparent); }
+.hc-marco { overflow: auto; max-height: 70vh; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.hc-tabla {
+  border-collapse: separate; border-spacing: 0; table-layout: fixed;
+  font-size: 13.5px; font-variant-numeric: tabular-nums;
+}
+.hc-tabla th, .hc-tabla td {
+  height: 30px; padding: 0 7px;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 29px;
+}
+.hc-tabla th {
+  position: sticky; z-index: 2;
+  background: var(--surface2); color: var(--muted);
+  font-size: 11.5px; font-weight: 650; text-align: center;
+  user-select: none; -webkit-user-select: none; cursor: default;
+}
+.hc-tabla thead th { top: 0; }
+.hc-tabla th.hc-fila { left: 0; z-index: 1; }
+.hc-tabla th.hc-esquina { left: 0; z-index: 3; cursor: pointer; }
+.hc-tabla th[data-elegida] { background: color-mix(in srgb, var(--accent, #6161ff) 22%, var(--surface2)); color: var(--text); }
+.hc-col { position: relative; }
+.hc-borde-col {
+  position: absolute; top: 0; right: -4px; bottom: 0; width: 9px; z-index: 1;
+  cursor: col-resize; touch-action: none;
+}
+.hc-borde-col:hover { background: color-mix(in srgb, var(--accent, #6161ff) 40%, transparent); }
+
+.hc-tabla td {
+  position: relative; background: var(--surface); color: var(--text);
+  cursor: cell; user-select: none; -webkit-user-select: none;
+}
+.hc-tabla td[data-a="der"] { text-align: right; }
+.hc-tabla td[data-a="centro"] { text-align: center; }
+.hc-tabla td[data-b] { font-weight: 700; }
+.hc-tabla td[data-error] { color: var(--danger, #e5484d); }
+.hc-tabla td[data-rango] { background: color-mix(in srgb, var(--accent, #6161ff) 14%, var(--surface)); }
+.hc-tabla td[data-relleno] { background: color-mix(in srgb, var(--accent, #6161ff) 8%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #6161ff) 50%, transparent); }
+.hc-tabla td[data-activa] { box-shadow: inset 0 0 0 2px var(--accent, #6161ff); overflow: visible; z-index: 1; }
+.bd-pagina .hc-entrada {
+  position: absolute; left: 0; top: 0; height: 100%; z-index: 4;
+  padding: 0 6px; box-sizing: border-box;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 0 0 2px var(--accent, #6161ff), 0 6px 18px rgba(0, 0, 0, 0.25);
+  font: inherit; font-weight: 400; text-align: left; outline: none;
+}
+.hc-tirador {
+  position: absolute; right: -4px; bottom: -4px; z-index: 3;
+  width: 8px; height: 8px; border: 1.5px solid var(--surface);
+  background: var(--accent, #6161ff); cursor: crosshair; touch-action: none;
+}
+.hc-tirador::before { content: ""; position: absolute; inset: -10px; } /* blanco de toque más grande */
+
+.hc-pie { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hc-resumen { margin-left: auto; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+@media (pointer: coarse) {
+  .hc-tabla th, .hc-tabla td { height: 36px; line-height: 35px; }
+  .hc-herr { min-width: 38px; height: 38px; }
+  .bd-pagina .hc-select { height: 38px; }
+  .hc-tirador { width: 12px; height: 12px; right: -6px; bottom: -6px; }
+  /* iOS acerca la página si un campo tiene menos de 16 px. */
+  .bd-pagina .hc-entrada, .bd-pagina .hc-formula-campo { font-size: 16px; }
+}
+
+/* Solo lectura, la propuesta de la IA y el PDF: una tabla limpia sin letras ni números. */
+.hc-lectura .hc-marco { max-height: none; border: 1px solid var(--line); border-radius: 10px; }
+.hc-lectura .hc-tabla { width: auto; min-width: 0; table-layout: auto; }
+.hc-lectura .hc-tabla td { cursor: default; }
+.hc-lectura .hc-tabla tr > td:last-child { border-right: 0; }
+.hc-lectura .hc-tabla tr:last-child > td { border-bottom: 0; }
+.bd-impresion .hc-marco { overflow: visible; }
+.bd-impresion .hc-tabla { font-size: 12px; }
+.bd-impresion .hc-tabla td { white-space: normal; height: auto; line-height: 1.35; padding: 5px 8px; min-width: 0 !important; }
+@media print { .bd-impresion .hc-tabla tr { break-inside: avoid; } }

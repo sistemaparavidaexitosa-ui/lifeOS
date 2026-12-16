@@ -4412,3 +4412,33 @@ implementa:
     hace lo mismo. Zoom de 25 % a 300 %. El alto del marco sale del zoom
     automático, no del manual: si creciera al acercar, no podría desplazarse
     y lo pellizcado se escaparía.
+- **D-217 · Boards: hoja de cálculo tipo Excel.** (2026-12-16) Pedido: «una
+  hoja de cálculo tipo Excel». Un bloque nuevo, «Hoja de cálculo»; la «Tabla»
+  (D-215) se queda como está: una tabla de texto al estilo Notion, sin
+  fórmulas. Cuentas → hoja; datos sueltos → tabla.
+  - **Motor propio y puro** (`hoja-calculo.ts`, ~30 pruebas), sin librería:
+    fórmulas con «=», referencias A1/$A$1/rangos, precedencia de Excel
+    (-2^2 = 4), errores de Excel (#¡DIV/0!, #¡REF!, #¡CIRC!…), y ~28 funciones
+    con nombre en español o inglés (SUMA, PROMEDIO, SI, SUMAR.SI, CONTAR.SI,
+    REDONDEAR, SI.ERROR…). Separador «;» o «,». Al guardar la celda la
+    fórmula se normaliza como Excel (`=sum(b1:b2)` → `=SUMA(B1:B2)`).
+    Cálculo perezoso con memoria; los ciclos dan #¡CIRC!, no cuelgan.
+  - **Se guarda lo escrito, no lo calculado**: `celdas` por clave «B3»,
+    `estilos` (negritas, formato número/moneda/porcentaje/texto, alineación),
+    `anchos`. «$1,200» y «15%» se leen como número con su formato deducido;
+    «007» se queda texto. Límites: 40 columnas, 1000 filas, 20 000 celdas.
+  - **Se porta como Excel**: escribir reemplaza, F2/doble clic/segundo toque
+    edita, Enter ↓ / Tab →, flechas, Mayús amplía, Ctrl+flecha al borde,
+    Supr limpia, Ctrl+Z/Y/B/A/D; barra de fórmulas; tocar celdas mientras se
+    escribe una fórmula mete su referencia (arrastrando, un rango);
+    sugerencias de funciones; Σ autosuma; tirador de relleno (fórmulas
+    desplazadas, series 1, 2 → 3…); copiar/pegar con Excel y Sheets (TSV;
+    lo copiado aquí pega fórmulas desplazadas, lo de fuera, valores);
+    insertar/borrar filas y columnas ajustando referencias como Excel;
+    ancho de columna arrastrando; suma/promedio/cuenta del rango.
+  - **Exportar**: el .xlsx lleva las fórmulas de verdad (traducidas a como
+    Excel las guarda: inglés y comas), el valor ya calculado, formatos y
+    `fullCalcOnLoad`; CSV y PDF, los valores. La IA puede proponer una hoja
+    con fórmulas (presupuestos, cotizaciones).
+  - De paso: la pizarra ya no borra su caja elegida si se pulsa Supr con el
+    foco en otro bloque; el aviso «X insertado» decía «Tabla insertado».

@@ -8,6 +8,21 @@
  * pantalla por un camino y no por otro.
  */
 
+import {
+  calcular,
+  clave as claveCelda,
+  formatoDe,
+  formulaParaExcel,
+  esError,
+  esFormula,
+  HOJA,
+  rangoUsado,
+  sanearHoja,
+  valoresVisibles,
+  type DatosHoja
+} from "./hoja-calculo.ts";
+import type { Celda } from "../export/xlsx.ts";
+
 export type TipoTexto = "texto" | "titulo" | "subtitulo" | "cita" | "aviso";
 export type TipoLista = "lista" | "numerada";
 export type FormaGrafica = "barras" | "lineas" | "area" | "pastel";
@@ -22,7 +37,9 @@ export type Bloque =
   /** Una foto subida (bucket `board-images`). `ancho` en % de la página; `proporcion` = ancho/alto. */
   | { id: string; tipo: "imagen"; ruta: string; ancho: number; proporcion: number; pie: string }
   /** Un lienzo libre (D-216): cajas, notas, textos e imágenes unidos por flechas. */
-  | { id: string; tipo: "pizarra"; titulo: string; alto: number; elementos: Elemento[]; flechas: Flecha[] };
+  | { id: string; tipo: "pizarra"; titulo: string; alto: number; elementos: Elemento[]; flechas: Flecha[] }
+  /** Una hoja de cálculo con fórmulas (D-217). */
+  | ({ id: string; tipo: "hoja"; titulo: string } & DatosHoja);
 
 export type FormaElemento = "caja" | "redonda" | "elipse" | "rombo" | "nota" | "texto" | "imagen";
 export type ColorElemento = "neutro" | "amarillo" | "verde" | "azul" | "rosa" | "morado" | "naranja";
@@ -84,7 +101,8 @@ export const NOMBRE_TIPO: Record<TipoBloque, string> = {
   tabla: "Tabla",
   grafica: "Gráfica",
   imagen: "Imagen",
-  pizarra: "Pizarra"
+  pizarra: "Pizarra",
+  hoja: "Hoja de cálculo"
 };
 
 export const NOMBRE_FORMA: Record<FormaGrafica, string> = {
@@ -112,6 +130,8 @@ export function bloqueVacio(tipo: TipoCreable, id: string = nuevoId()): Bloque {
   switch (tipo) {
     case "pizarra":
       return { id, tipo, titulo: "", alto: ALTO_PIZARRA.inicial, elementos: [], flechas: [] };
+    case "hoja":
+      return { id, tipo, titulo: "", columnas: HOJA.columnasIniciales, filas: HOJA.filasIniciales, celdas: {}, estilos: {}, anchos: [] };
     case "lista":
     case "numerada":
       return { id, tipo, items: [""] };
@@ -213,7 +233,13 @@ const ALIAS: Record<string, TipoBloque> = {
   image: "imagen",
   whiteboard: "pizarra",
   diagrama: "pizarra",
-  diagram: "pizarra"
+  diagram: "pizarra",
+  spreadsheet: "hoja",
+  sheet: "hoja",
+  excel: "hoja",
+  "hoja de cálculo": "hoja",
+  "hoja de calculo": "hoja",
+  "hoja_calculo": "hoja"
 };
 
 function normalizarTipo(v: unknown): TipoBloque | null {
@@ -274,6 +300,8 @@ function sanearUno(id: string, tipo: TipoBloque, o: Record<string, unknown>): Bl
     }
     case "pizarra":
       return sanearPizarra(id, o, crearIdGlobal);
+    case "hoja":
+      return { id, tipo, titulo: cadena(o.titulo ?? o.title, LIMITES.titulo), ...sanearHoja(o) };
   }
   return null;
 }
@@ -494,6 +522,8 @@ export function textoPlanoDeBloque(b: Bloque): string {
     case "tabla":
     case "grafica":
       return [b.titulo, b.columnas.join(" | "), ...b.filas.map((f) => f.join(" | "))].filter(Boolean).join("\n");
+    case "hoja":
+      return [b.titulo, ...valoresVisibles(b).map((f) => f.join(" | "))].filter(Boolean).join("\n");
     case "titulo":
       return `# ${b.texto}`;
     case "subtitulo":
@@ -527,6 +557,11 @@ export function tablasDelBoard(bloques: Bloque[]): TablaExportable[] {
     if (b.tipo === "tabla" || b.tipo === "grafica") {
       const base = b.titulo.trim() || ultimoTitulo || (b.tipo === "tabla" ? "Tabla" : "Gráfica");
       out.push({ nombre: base, columnas: b.columnas, filas: b.filas.filter((f) => f.some((c) => c.trim())) });
+    }
+    if (b.tipo === "hoja") {
+      // La primera fila hace de encabezado; los valores ya calculados.
+      const [cabeza = [], ...resto] = valoresVisibles(b);
+      out.push({ nombre: b.titulo.trim() || ultimoTitulo || "Hoja", columnas: cabeza, filas: resto });
     }
   }
   return out;
@@ -566,7 +601,7 @@ export function boardACsv(bloques: Bloque[]): string {
 export function lineasDelBoard(bloques: Bloque[]): string[] {
   const out: string[] = [];
   for (const b of bloques) {
-    if (b.tipo === "tabla" || b.tipo === "grafica") continue;
+    if (b.tipo === "tabla" || b.tipo === "grafica" || b.tipo === "hoja") continue;
     const t = textoPlanoDeBloque(b);
     if (t.trim()) out.push(...t.split("\n"));
   }
@@ -597,8 +632,8 @@ export function celdaExcel(v: string): string | number {
  * Las hojas del Excel: «Board» con todo el contenido en orden (el texto línea
  * a línea y cada tabla en su sitio) y una hoja más por cada tabla o gráfica.
  */
-export function boardAHojas(titulo: string, bloques: Bloque[]): { nombre: string; filas: (string | number | null)[][]; negritas: number[] }[] {
-  const general: (string | number | null)[][] = [[titulo]];
+export function boardAHojas(titulo: string, bloques: Bloque[]): { nombre: string; filas: Celda[][]; negritas: number[]; anchos?: number[] }[] {
+  const general: Celda[][] = [[titulo]];
   const negritas = [0];
   general.push([]);
   for (const b of bloques) {
@@ -613,13 +648,66 @@ export function boardAHojas(titulo: string, bloques: Bloque[]): { nombre: string
       general.push([]);
       continue;
     }
+    if (b.tipo === "hoja") {
+      // En «Board», los valores; las fórmulas viven en la hoja propia.
+      if (b.titulo.trim()) {
+        negritas.push(general.length);
+        general.push([b.titulo]);
+      }
+      for (const f of hojaAExcel(b)) general.push(f.map((c) => (c && typeof c === "object" ? { ...c, f: undefined } : c)));
+      general.push([]);
+      continue;
+    }
     if (b.tipo === "titulo" || b.tipo === "subtitulo") negritas.push(general.length);
     const t = textoPlanoDeBloque(b);
     if (t.trim()) for (const l of t.split("\n")) general.push([l]);
   }
-  const hojas = [{ nombre: "Board", filas: general, negritas }];
-  for (const t of tablasDelBoard(bloques)) {
-    hojas.push({ nombre: t.nombre, filas: [t.columnas, ...t.filas.map((f) => f.map(celdaExcel))], negritas: [0] });
+  const hojas: { nombre: string; filas: Celda[][]; negritas: number[]; anchos?: number[] }[] = [{ nombre: "Board", filas: general, negritas }];
+  let ultimoTitulo = "";
+  for (const b of bloques) {
+    if ((b.tipo === "titulo" || b.tipo === "subtitulo") && b.texto.trim()) ultimoTitulo = b.texto.trim();
+    if (b.tipo === "tabla" || b.tipo === "grafica") {
+      const nombre = b.titulo.trim() || ultimoTitulo || (b.tipo === "tabla" ? "Tabla" : "Gráfica");
+      hojas.push({ nombre, filas: [b.columnas, ...b.filas.filter((f) => f.some((c) => c.trim())).map((f) => f.map(celdaExcel))], negritas: [0] });
+    }
+    if (b.tipo === "hoja") {
+      // Misma posición de celdas que en el board: las fórmulas siguen apuntando bien.
+      hojas.push({
+        nombre: b.titulo.trim() || ultimoTitulo || "Hoja",
+        filas: hojaAExcel(b),
+        negritas: [],
+        anchos: Array.from({ length: rangoUsado(b).columnas }, (_, i) => Math.round((b.anchos[i] ?? HOJA.anchoInicial) / 7))
+      });
+    }
   }
   return hojas;
+}
+
+/** Una hoja de cálculo celda a celda para el .xlsx: fórmula (en inglés) + valor ya calculado + formato. */
+export function hojaAExcel(h: DatosHoja): Celda[][] {
+  const calc = calcular(h);
+  const { columnas, filas } = rangoUsado(h);
+  const out: Celda[][] = [];
+  for (let r = 0; r < filas; r++) {
+    const fila: Celda[] = [];
+    for (let c = 0; c < columnas; c++) {
+      const k = claveCelda(c, r);
+      const crudo = h.celdas[k];
+      if (crudo === undefined) {
+        fila.push(null);
+        continue;
+      }
+      const v = calc.valor(c, r);
+      const estilo = h.estilos[k];
+      fila.push({
+        v: esError(v) ? null : v,
+        error: esError(v) ? v.error : undefined,
+        f: esFormula(crudo) ? formulaParaExcel(crudo) : undefined,
+        b: estilo?.b,
+        formato: formatoDe(crudo, estilo) ?? undefined
+      });
+    }
+    out.push(fila);
+  }
+  return out;
 }
