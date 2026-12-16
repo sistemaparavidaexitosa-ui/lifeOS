@@ -4517,3 +4517,11 @@ implementa:
     elegido como texto de Excel; Supr lo borra.
   - Pendiente: el .xlsx lleva negritas pero aún no ajustar texto, anchos ni
     altos.
+- **D-222 · La animación de entrada ya no deja un `transform` puesto.**
+  (2026-12-16) `.nx-contenido > *` entraba con `nx-entra … both`, y `both`
+  dejaba `transform: translateY(0)` para siempre. Un transform hace del
+  contenedor la referencia de todo lo `position: fixed` de dentro, así que con
+  la página desplazada los menús (p. ej. «Añadir bloque» de un board en el
+  teléfono) salían miles de px fuera de la pantalla. Ahora `backwards`: igual
+  a la vista, sin rastro al terminar. Arregla de una vez lo que antes se
+  esquivaba con portales (Pizarra a pantalla completa).
