@@ -27,6 +27,8 @@ import { publicEnv } from "@/config/env";
 const MAX_CATALOGO = 20;
 const MAX_CANDIDATOS = 5;
 const MAX_ALIMENTOS = 3;
+/** Gastos recientes que se miran para ordenar las categorías por uso. */
+const MAX_GASTOS_PARA_ORDENAR = 200;
 const TEXTO_CAMBIOS = "¿Lo entendí bien? Revísalo y pulsa Guardar.";
 
 type Escribir = Extract<Analisis, { tipo: "escribir" }>;
@@ -156,6 +158,21 @@ async function leer(a: Escribir, cerebro: Cerebro, ctx: ContextoDeResolucion) {
         vistos.set(String(f.id), { id: String(f.id), nombre: String(f[col] ?? "") });
       }
       ctx.catalogo[c.refTabla] = [...vistos.values()];
+    }
+    if (a.tabla === "journal_entries") {
+      // D-223: las categorías de la persona, las más usadas en sus gastos
+      // recientes primero (son las que se ofrecen si no dijo ninguna).
+      const [{ data: cats, error }, { data: usadas, error: e2 }] = await Promise.all([
+        cerebro.supabase.from("categories").select("id, name").order("name"),
+        cerebro.supabase.from("journal_entries").select("category").eq("type", "expense").order("entry_date", { ascending: false }).limit(MAX_GASTOS_PARA_ORDENAR)
+      ]);
+      if (error) throw error;
+      if (e2) throw e2;
+      const usos = new Map<string, number>();
+      for (const u of usadas ?? []) if (u.category) usos.set(u.category, (usos.get(u.category) ?? 0) + 1);
+      ctx.catalogo.categories = (cats ?? [])
+        .map((c) => ({ id: c.id, nombre: c.name }))
+        .sort((x, y) => (usos.get(y.nombre) ?? 0) - (usos.get(x.nombre) ?? 0));
     }
     if (a.tabla === "food_entries" && a.resto) {
       const { data, error } = await cerebro.supabase

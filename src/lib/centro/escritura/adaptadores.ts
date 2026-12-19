@@ -381,7 +381,7 @@ export const ADAPTADORES: Cobertura = {
             amount: s(c.campos.amount),
             memo: s(c.campos.memo),
             accountId: s(c.campos.account_id),
-            category: s(c.campos.category) || "Otros",
+            category: s(c.campos.category),
             effectiveAt: s(c.campos.entry_date)
           })
         )

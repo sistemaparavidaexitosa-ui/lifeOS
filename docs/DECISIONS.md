@@ -4525,3 +4525,21 @@ implementa:
   teléfono) salían miles de px fuera de la pantalla. Ahora `backwards`: igual
   a la vista, sin rastro al terminar. Arregla de una vez lo que antes se
   esquivaba con portales (Pizarra a pantalla completa).
+- **D-223 · Los gastos se anotan cuando hay tiempo, y cada uno cae en su quincena.**
+  (2026-12-19) Primer paso hacia el análisis del comportamiento de gasto: sin
+  captura completa no hay análisis. La persona olvida registrar a tiempo; la
+  solución no es un recordatorio sino poder anotar después con la fecha real.
+  - Formulario de Money: fecha del movimiento (hoy por defecto, sin futuras),
+    con «Cae en: Quincena N · …» debajo; categoría obligatoria en los gastos
+    (de la lista o escrita nueva, que entra a `categories`); «Guardar y otro»
+    deja abierto el formulario con la misma fecha, cuenta y tipo.
+  - `postTransaction`: el «hoy» por defecto es el de la zona de la persona
+    (antes UTC: de noche en México el gasto saltaba al día siguiente, y el 15
+    a la quincena siguiente); rechaza fechas futuras y gastos sin categoría.
+    La reversión también fecha en la zona de la persona.
+  - Centro (intérprete D-205): sin «Otros» por defecto. Reconoce una categoría
+    de la persona dentro de lo dicho («ayer gasté 250 en el super» → Súper,
+    fecha de ayer); si no, pregunta «¿En qué categoría?» con las 6 más usadas;
+    sin categorías guardadas, pasa a la IA. La tarjeta dice en qué quincena cae.
+  - Fuera: recordatorios, importar del banco, editar gastos guardados,
+    reclasificar los viejos sin categoría (el análisis los mostrará aparte).

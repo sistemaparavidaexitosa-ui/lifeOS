@@ -14,6 +14,7 @@ import { camposDe, entradaDe, type CampoDeEscritura, type EntradaDeEscritura } f
 import { validarCambio, type Valor } from "../escritura/cambio.ts";
 import type { Analisis } from "./analizar.ts";
 import { normalizar, tramoOriginal } from "./normalizar.ts";
+import { quincenaFor } from "../../quincena.ts";
 
 export interface Opcion {
   id: string;
@@ -110,6 +111,25 @@ function etiquetas(nombres: string[]): string[] {
 
 function uuidDe(fila: string): string {
   return fila.slice(fila.lastIndexOf(":") + 1);
+}
+
+/** Las categorías de gasto que se ofrecen cuando no se dijo ninguna (las más usadas primero). */
+const MAX_OPCIONES_DE_CATEGORIA = 6;
+
+/**
+ * La categoría nombrada dentro de lo dicho: «super» en «gasté 250 en el super»
+ * si la persona tiene «Super». Palabra entera, acentos fuera, y el plural
+ * simple vale («comidas» → «Comida»). Si hay varias, la de nombre más largo.
+ */
+export function categoriaDicha(cats: Opcion[], resto: string): Opcion | undefined {
+  const texto = ` ${normalizar(resto)} `;
+  const halladas = cats.filter((o) => {
+    const n = normalizar(o.nombre);
+    if (!n) return false;
+    const singular = n.endsWith("s") ? n.slice(0, -1) : n;
+    return [n, singular, `${singular}s`, `${singular}es`].some((f) => f && texto.includes(` ${f} `));
+  });
+  return halladas.sort((x, y) => normalizar(y.nombre).length - normalizar(x.nombre).length)[0];
 }
 
 function coincidencias(opciones: Opcion[], dicho: string): Opcion[] {
@@ -214,6 +234,33 @@ function resolverCrear(a: Escribir, entrada: EntradaDeEscritura & { tabla: strin
     else enLaTarjeta.push(o.nombre);
   }
 
+  // D-223: un gasto siempre lleva categoría, y de las de la persona. Nada de
+  // «Otros» callado: o se reconoce en lo dicho, o se pregunta.
+  let quincena = "";
+  if (entrada.tabla === "journal_entries") {
+    if (campos.type === "expense" && !campos.category) {
+      const cats = ctx.catalogo.categories ?? [];
+      const elegida = a.elegida ? cats.find((o) => o.id === a.elegida) : undefined;
+      const dicha = elegida ?? categoriaDicha(cats, a.resto);
+      if (dicha) campos.category = dicha.nombre;
+      else if (!cats.length) return ia("gasto sin categoría y sin categorías guardadas");
+      else {
+        const mostradas = cats.slice(0, MAX_OPCIONES_DE_CATEGORIA);
+        const nombres = etiquetas(mostradas.map((o) => o.nombre));
+        return {
+          tipo: "pregunta",
+          entendi: recortar(`${accion} el gasto «${titulo}». ¿En qué categoría?`, MAX_ENTENDI),
+          opciones: mostradas.map((o, i) => ({ etiqueta: nombres[i]!, texto: `${a.textoOriginal} #${o.id}` }))
+        };
+      }
+    }
+    // Un gasto anotado días después cae en SU quincena: se dice en cuál.
+    if (typeof campos.entry_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(campos.entry_date)) {
+      const q = quincenaFor(campos.entry_date);
+      quincena = ` · cae en ${q.label}`;
+    }
+  }
+
   const cambio = { operacion: "crear", tabla: entrada.tabla, campos };
   const v = validarCambio(cambio, { filas, autorizados: ctx.autorizados });
   if (!v.ok) return ia(v.reason);
@@ -222,7 +269,7 @@ function resolverCrear(a: Escribir, entrada: EntradaDeEscritura & { tabla: strin
   const nombre = nombreDictado ?? (typeof dicho === "string" ? dicho : titulo);
   const destino = enLaTarjeta.length ? ` en ${enLaTarjeta.join(", ")}` : "";
   const cabeza = entrada.sinDictado ? "" : ` «${nombre}»`;
-  const entendi = `${accion} ${conArticulo(entrada.etiqueta, entrada.femenino)}${cabeza}${destino}${detalles(entrada, campos)}`;
+  const entendi = `${accion} ${conArticulo(entrada.etiqueta, entrada.femenino)}${cabeza}${destino}${detalles(entrada, campos)}${quincena}`;
   return { tipo: "cambios", entendi: recortar(entendi, MAX_ENTENDI), cambios: [cambio], filas };
 }
 
