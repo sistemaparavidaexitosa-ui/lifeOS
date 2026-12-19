@@ -54,6 +54,21 @@ test("Sin categoría reconocible: pregunta cuál, con las de la persona y la mar
   assert.ok(r.opciones[1]!.texto.endsWith(`#${LUZ}`));
 });
 
+test("Con muchas categorías se ofrecen cuatro (lo que cabe en la tarjeta), las primeras del catálogo", () => {
+  const muchas = Array.from({ length: 9 }, (_, i) => ({ id: `4444444${i}-4444-4444-8444-444444444444`, nombre: `Cat ${i}` }));
+  const r = resolver("gasté 400 en gasolina", ctx({ catalogo: { accounts: [{ id: BAN, nombre: "Banorte" }], categories: muchas } }));
+  assert.equal(r.tipo, "pregunta");
+  if (r.tipo !== "pregunta") return;
+  assert.deepEqual(r.opciones.map((o) => o.etiqueta), ["Cat 0", "Cat 1", "Cat 2", "Cat 3"]);
+});
+
+test("Nombrar la categoría al repetirlo la resuelve: «… en un café en Ocio»", () => {
+  const r = resolver("gasté 90 en un café en ocio", ctx({ catalogo: { accounts: [{ id: BAN, nombre: "Banorte" }], categories: [...CATS, { id: "55555555-5555-4555-8555-555555555555", nombre: "Ocio" }] } }));
+  assert.equal(r.tipo, "cambios", JSON.stringify(r));
+  if (r.tipo !== "cambios") return;
+  assert.equal((r.cambios[0] as { campos: Record<string, unknown> }).campos.category, "Ocio");
+});
+
 test("Al elegir una opción se registra con esa categoría", () => {
   const r = resolver(`gasté 400 en gasolina #${LUZ}`);
   assert.equal(r.tipo, "cambios", JSON.stringify(r));

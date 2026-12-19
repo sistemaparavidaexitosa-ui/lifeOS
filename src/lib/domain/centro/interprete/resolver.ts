@@ -113,8 +113,12 @@ function uuidDe(fila: string): string {
   return fila.slice(fila.lastIndexOf(":") + 1);
 }
 
-/** Las categorías de gasto que se ofrecen cuando no se dijo ninguna (las más usadas primero). */
-const MAX_OPCIONES_DE_CATEGORIA = 6;
+/**
+ * Las categorías de gasto que se ofrecen cuando no se dijo ninguna (las más
+ * usadas primero). Cuatro: la tarjeta `confirmarEntendimiento` admite una
+ * principal y tres alternativas.
+ */
+const MAX_OPCIONES_DE_CATEGORIA = 4;
 
 /**
  * La categoría nombrada dentro de lo dicho: «super» en «gasté 250 en el super»
@@ -249,7 +253,7 @@ function resolverCrear(a: Escribir, entrada: EntradaDeEscritura & { tabla: strin
         const nombres = etiquetas(mostradas.map((o) => o.nombre));
         return {
           tipo: "pregunta",
-          entendi: recortar(`${accion} el gasto «${titulo}». ¿En qué categoría?`, MAX_ENTENDI),
+          entendi: recortar(`${accion} el gasto «${titulo}». ¿En qué categoría? Si no está aquí, escríbelo otra vez nombrándola.`, MAX_ENTENDI),
           opciones: mostradas.map((o, i) => ({ etiqueta: nombres[i]!, texto: `${a.textoOriginal} #${o.id}` }))
         };
       }

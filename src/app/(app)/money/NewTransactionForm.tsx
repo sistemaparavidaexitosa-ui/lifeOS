@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { postTransaction } from "./actions";
 import { quincenaFor } from "@/lib/domain/quincena.ts";
 
@@ -38,15 +38,12 @@ export default function NewTransactionForm({
   debts: DebtLite[];
   familyMembers: FamilyMemberLite[];
 }) {
-  const ref = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"expense" | "income" | "transfer">("expense");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [fecha, setFecha] = useState(hoy);
   const [cuenta, setCuenta] = useState(accounts[0]?.id ?? "");
-  // Ref y no estado: el clic y el envío ocurren en el mismo tick.
-  const otro = useRef(false);
   const [guardados, setGuardados] = useState(0);
   const quincena = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? quincenaFor(fecha) : null;
 
@@ -74,18 +71,24 @@ export default function NewTransactionForm({
         </button>
       </div>
       <form
-        ref={ref}
-        action={(fd) =>
+        // onSubmit y no `action`: con `action`, React limpia el formulario al
+        // terminar la transición —que incluye el refresco de la página—, y con
+        // «Guardar y otro» borraba lo que ya se estaba escribiendo del siguiente.
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const fd = new FormData(form);
+          const otro = (e.nativeEvent as SubmitEvent).submitter?.hasAttribute("data-otro") ?? false;
           startTransition(async () => {
             try {
               await postTransaction(fd);
-              ref.current?.reset();
+              form.reset();
               setError(null);
-              if (otro.current) {
+              if (otro) {
                 // Fecha, cuenta y tipo se quedan: el siguiente es solo monto,
                 // categoría y concepto.
                 setGuardados((n) => n + 1);
-                ref.current?.querySelector<HTMLInputElement>("input[name=amount]")?.focus();
+                form.querySelector<HTMLInputElement>("input[name=amount]")?.focus();
               } else {
                 setType("expense");
                 setFecha(hoy);
@@ -95,8 +98,8 @@ export default function NewTransactionForm({
             } catch (e) {
               setError(e instanceof Error ? e.message : "Error");
             }
-          })
-        }
+          });
+        }}
         className="flex flex-col gap-2"
         style={{ display: "flex", flexDirection: "column", gap: 8 }}
       >
@@ -188,10 +191,10 @@ export default function NewTransactionForm({
         )}
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="submit" className="btn-ghost btn-sm" disabled={pending} onClick={() => (otro.current = true)}>
+          <button type="submit" className="btn-ghost btn-sm" disabled={pending} data-otro>
             Guardar y otro
           </button>
-          <button type="submit" className="btn-primary btn-sm" disabled={pending} onClick={() => (otro.current = false)}>
+          <button type="submit" className="btn-primary btn-sm" disabled={pending}>
             {pending ? "Guardando…" : "Guardar"}
           </button>
         </div>
