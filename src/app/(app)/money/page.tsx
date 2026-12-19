@@ -32,7 +32,7 @@ export default async function MoneyPage() {
       supabase.from("journal_entries").select("*, journal_lines(*)").order("entry_date", { ascending: false }),
       supabase.from("budgets").select("*").eq("period", "current"),
       supabase.from("budget_carryovers").select("budget_id, amount").eq("period_key", quincena.key),
-      supabase.from("categories").select("name"),
+      supabase.from("categories").select("name").order("name"),
       supabase.from("debts").select("id, name"),
       supabase.from("family_members").select("id, name, relationship")
     ]);
@@ -149,6 +149,7 @@ export default async function MoneyPage() {
       </div>
 
       <NewTransactionForm
+        hoy={t0}
         accounts={accounts ?? []}
         categories={(categories ?? []).map((c) => c.name)}
         debts={debts ?? []}

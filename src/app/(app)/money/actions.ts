@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/data/session";
 import { round2 } from "@/lib/domain/budget.ts";
 import { describeDbError } from "@/lib/supabase/errors";
+import { todayForUser } from "@/lib/data/profile";
 
 const accountSchema = z.object({
   name: z.string().min(1),
@@ -43,8 +44,11 @@ const txnSchema = z.object({
   memo: z.string().min(1, "Concepto requerido"),
   accountId: z.string().uuid(),
   accountToId: z.string().uuid().optional().or(z.literal("")),
-  category: z.string().optional().default("Otros"),
-  effectiveAt: z.string().optional(),
+  category: z.string().trim().max(80, "La categoría es demasiado larga.").optional(),
+  effectiveAt: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.")
+    .optional(),
   familyMemberId: z.string().uuid().optional().or(z.literal("")),
   debtId: z.string().uuid().optional().or(z.literal(""))
 });
@@ -61,7 +65,7 @@ export async function postTransaction(formData: FormData) {
     memo: formData.get("memo"),
     accountId: formData.get("accountId"),
     accountToId: formData.get("accountToId") ?? "",
-    category: formData.get("category") ?? "Otros",
+    category: formData.get("category") ?? undefined,
     effectiveAt: formData.get("effectiveAt") || undefined,
     familyMemberId: formData.get("familyMemberId") ?? "",
     debtId: formData.get("debtId") ?? ""
@@ -69,7 +73,16 @@ export async function postTransaction(formData: FormData) {
 
   const { supabase, user } = await requireUser();
 
-  const effectiveAt = parsed.effectiveAt ?? new Date().toISOString().slice(0, 10);
+  // D-223: la fecha es la del gasto, no la del registro: se puede anotar días
+  // después y cae en SU quincena (quincenaFor sale de entry_date). El «hoy» por
+  // defecto es el de la zona de la persona: el reloj del servidor es UTC y, de
+  // noche en México, corría el gasto al día siguiente (y, el 15, de quincena).
+  const hoy = await todayForUser();
+  const effectiveAt = parsed.effectiveAt ?? hoy;
+  if (effectiveAt > hoy) throw new Error("La fecha del movimiento no puede ser futura.");
+  // D-223: sin categoría, un gasto es invisible para el análisis de gasto.
+  const category = parsed.category ?? "";
+  if (parsed.type === "expense" && !category) throw new Error("Elige una categoría para el gasto.");
   const amountMinor = round2(parsed.amount);
   const dedupeKey = `${parsed.memo}|${effectiveAt}|${amountMinor}`;
   const debtId = parsed.type === "expense" && parsed.debtId ? parsed.debtId : null;
@@ -91,7 +104,7 @@ export async function postTransaction(formData: FormData) {
       memo: parsed.memo,
       entry_date: effectiveAt,
       effective_at: effectiveAt,
-      category: parsed.type === "transfer" ? "Ahorro" : parsed.category,
+      category: parsed.type === "transfer" ? "Ahorro" : category || "Otros",
       status,
       dedupe_key: dedupeKey,
       family_member_id: parsed.familyMemberId || null,
@@ -115,6 +128,12 @@ export async function postTransaction(formData: FormData) {
   }
   const { error: linesErr } = await supabase.from("journal_lines").insert(lines);
   if (linesErr) throw new Error(linesErr.message);
+
+  // Una categoría escrita a mano entra al catálogo: la próxima vez sale en la
+  // lista del formulario y el Centro la reconoce.
+  if (parsed.type === "expense") {
+    await supabase.from("categories").upsert({ user_id: user.id, name: category }, { onConflict: "user_id,name", ignoreDuplicates: true });
+  }
 
   if (debtId) {
     const { data: debt } = await supabase.from("debts").select("balance").eq("id", debtId).single();
@@ -141,6 +160,7 @@ export async function reconcileEntry(entryId: string) {
 /** BR: un movimiento publicado no se elimina, se reversa con un asiento inverso. */
 export async function reverseEntry(entryId: string) {
   const { supabase, user } = await requireUser();
+  const hoy = await todayForUser();
 
   const { data: entry } = await supabase.from("journal_entries").select("*, journal_lines(*)").eq("id", entryId).single();
   if (!entry) throw new Error("Movimiento no encontrado");
@@ -159,8 +179,8 @@ export async function reverseEntry(entryId: string) {
       user_id: user.id,
       type: entry.type,
       memo: `Reversión: ${entry.memo}`,
-      entry_date: new Date().toISOString().slice(0, 10),
-      effective_at: new Date().toISOString().slice(0, 10),
+      entry_date: hoy,
+      effective_at: hoy,
       category: entry.category,
       status: "Posted",
       dedupe_key: `reversal-${entryId}-${Date.now()}`,

@@ -42,9 +42,9 @@ test("extraerRangoDeHoras: «de 9 a 2» es de 9 a 14; am/pm y minutos", () => {
 });
 
 test("Gasto: «gasté 300 en comida» con la única cuenta, hoy", () => {
-  const c = cambio("gasté 300 en comida");
+  const c = cambio("gasté 300 en comida", ctx({ catalogo: { accounts: [{ id: BAN, nombre: "Banorte" }], categories: [{ id: TAR, nombre: "Comida" }] } }));
   assert.equal(c.tabla, "journal_entries");
-  assert.deepEqual(c.campos, { type: "expense", amount: 300, memo: "comida", account_id: `fila:accounts:${BAN}`, entry_date: H, category: "Otros" });
+  assert.deepEqual(c.campos, { type: "expense", amount: 300, memo: "comida", account_id: `fila:accounts:${BAN}`, entry_date: H, category: "Comida" });
   assert.match(c.entendi, /^Registrar el movimiento «comida»/);
 });
 
@@ -53,11 +53,14 @@ test("Ingreso con cuenta nombrada entre varias, y miles", () => {
     "registra un ingreso de 15,000 pesos sueldo con la cuenta Banorte",
     ctx({ catalogo: { accounts: [{ id: EFE, nombre: "Efectivo" }, { id: BAN, nombre: "Banorte" }] } })
   );
-  assert.deepEqual(c.campos, { type: "income", amount: 15000, memo: "sueldo", account_id: `fila:accounts:${BAN}`, entry_date: H, category: "Otros" });
+  assert.deepEqual(c.campos, { type: "income", amount: 15000, memo: "sueldo", account_id: `fila:accounts:${BAN}`, entry_date: H });
 });
 
 test("Gasto con varias cuentas y ninguna nombrada: pregunta en cuál", () => {
-  const r = resolverAnalisis(analizar("gasté 300 en comida", H), ctx({ catalogo: { accounts: [{ id: EFE, nombre: "Efectivo" }, { id: BAN, nombre: "Banorte" }] } }));
+  const r = resolverAnalisis(
+    analizar("gasté 300 en comida", H),
+    ctx({ catalogo: { accounts: [{ id: EFE, nombre: "Efectivo" }, { id: BAN, nombre: "Banorte" }], categories: [{ id: TAR, nombre: "Comida" }] } })
+  );
   assert.equal(r.tipo, "pregunta");
   assert.match(r.tipo === "pregunta" ? r.entendi : "", /¿En qué cuenta\?/);
 });

@@ -444,7 +444,8 @@ export const ESCRITURA_POR_TABLA = {
   journal_entries: {
     dominio: "money",
     etiqueta: "Movimiento",
-    descripcion: "un gasto o ingreso en una cuenta leída (asiento balanceado vía postTransaction; no se edita ni borra desde aquí)",
+    descripcion:
+      "un gasto o ingreso en una cuenta leída (asiento balanceado vía postTransaction; no se edita ni borra desde aquí). La fecha es la DEL GASTO, aunque se registre días después. Un gasto SIEMPRE lleva categoría: usa una de las de la persona",
     operaciones: ["crear"],
     sinonimos: ["gasto", "ingreso", "movimiento"],
     valoresPorSinonimo: { gasto: { type: "expense" }, ingreso: { type: "income" } },
@@ -463,7 +464,9 @@ export const ESCRITURA_POR_TABLA = {
         menciones: ["con la cuenta", "de la cuenta", "en la cuenta", "desde la cuenta"]
       },
       entry_date: { etiqueta: "Fecha", tipo: "fecha", obligatorio: true, porDefecto: "hoy" },
-      category: { etiqueta: "Categoría", tipo: "texto", min: 1, max: 80, porDefecto: "Otros" }
+      // D-223: sin «Otros» por defecto. El intérprete la reconoce en lo dicho o
+      // pregunta; el servidor rechaza un gasto sin categoría.
+      category: { etiqueta: "Categoría", tipo: "texto", min: 1, max: 80 }
     }
   },
   accounts: {
