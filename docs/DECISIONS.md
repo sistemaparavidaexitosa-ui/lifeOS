@@ -4543,3 +4543,22 @@ implementa:
     sin categorías guardadas, pasa a la IA. La tarjeta dice en qué quincena cae.
   - Fuera: recordatorios, importar del banco, editar gastos guardados,
     reclasificar los viejos sin categoría (el análisis los mostrará aparte).
+- **D-224 · Pestaña «Análisis» en Money: el comportamiento de gasto, esté o no en el presupuesto.**
+  (2026-12-19) Segundo paso tras D-223. `/money/analisis`, entre Presupuesto e
+  Inversiones; el Centro llega con «llévame a análisis». Lee el ledger (todos
+  los gastos); el presupuesto solo dice qué queda fuera de él. Todo sale de
+  `analizarGasto` (puro, sin IA, `src/lib/domain/money/analisis-gasto.ts`).
+  - Unidad: la quincena de calendario (D-076), navegable con `?q=`.
+  - «De costumbre» = promedio de hasta 6 quincenas previas, contando solo desde
+    la quincena del primer gasto (antes no había registro: no son ceros). En
+    la quincena EN CURSO se compara al mismo día (cada previa cortada al día k):
+    comparar 4 días contra quincenas completas siempre decía «gastas menos».
+    La proyección («a este paso cerrarías en…») sí se compara con una quincena
+    completa. Con menos de 3 quincenas de historial se avisa que es orientativo.
+  - Vistas: total y ticket; contra costumbre; a este paso; quincena por
+    quincena; por categoría (con su costumbre y si está en el presupuesto);
+    lo que se repite (mismo concepto 3+ veces en la ventana, ≈ por quincena);
+    cuándo (tramo de la quincena y día de la semana, en toda la ventana);
+    consumo vs pago de deudas y por persona; fuera del presupuesto.
+  - Gastos sin categoría (anteriores a D-223) salen como «Sin categoría» y se
+    dice cuánto suman.
