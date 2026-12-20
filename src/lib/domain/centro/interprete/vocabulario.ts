@@ -76,6 +76,7 @@ const ALIAS: Readonly<Record<string, string>> = {
   gastos: "/money",
   finanzas: "/money",
   presupuesto: "/money/budget",
+  analisis: "/money/analisis",
   habitos: "/development/routines",
   rutinas: "/development/routines",
   metas: "/development/goals",
