@@ -8,6 +8,7 @@ import { budgetQuincenaRow } from "@/lib/domain/budget.ts";
 import { quincenaFor } from "@/lib/domain/quincena.ts";
 
 import { gruposDeCategorias } from "@/lib/domain/money/categorias.ts";
+import { originalDeReversion } from "@/lib/domain/money/reversion.ts";
 import { getUserTimeZone, todayForUser } from "@/lib/data/profile";
 import { todayInTimeZone } from "@/lib/domain/datetime.ts";
 import NewTransactionForm from "./NewTransactionForm";
@@ -200,10 +201,12 @@ export default async function MoneyPage() {
                   </td>
                   <td style={{ color: amt < 0 ? "var(--danger)" : undefined }}>{money(amt, currency, locale)}</td>
                   <td>
-                    <Chip kind={e.status === "Reconciled" ? "ok" : e.status === "Reversed" ? undefined : "warn"}>{e.status}</Chip>
+                    <Chip kind={e.status === "Reconciled" ? "ok" : e.status === "Reversed" ? undefined : "warn"}>
+                      {e.status === "Reversed" ? (originalDeReversion(e.dedupe_key) ? "Reversión" : "Reversado") : e.status === "Reconciled" ? "Conciliado" : "Registrado"}
+                    </Chip>
                   </td>
                   <td>
-                    <TxnRowActions entryId={e.id} status={e.status} />
+                    <TxnRowActions entryId={e.id} status={e.status} esReversion={originalDeReversion(e.dedupe_key) !== null} />
                   </td>
                 </tr>
               );
