@@ -8,6 +8,7 @@ import { round2 } from "@/lib/domain/budget.ts";
 import { describeDbError } from "@/lib/supabase/errors";
 import { todayForUser } from "@/lib/data/profile";
 import { categoriaElegida } from "@/lib/domain/money/categorias.ts";
+import { claveDeReversion, devolucionADeuda, originalDeReversion, patronDeReversiones } from "@/lib/domain/money/reversion.ts";
 
 const accountSchema = z.object({
   name: z.string().min(1),
@@ -170,23 +171,37 @@ export async function reconcileEntry(entryId: string) {
   revalidatePath("/money/budget");
 }
 
-/** BR: un movimiento publicado no se elimina, se reversa con un asiento inverso. */
+/**
+ * BR: un movimiento publicado se reversa con un asiento inverso. D-226: el
+ * original y su reversión quedan AMBOS «Reversed» —un par que se anula—; antes
+ * la reversión quedaba «Posted» y los saldos devolvían el dinero dos veces.
+ */
 export async function reverseEntry(entryId: string) {
   const { supabase, user } = await requireUser();
   const hoy = await todayForUser();
 
   const { data: entry } = await supabase.from("journal_entries").select("*, journal_lines(*)").eq("id", entryId).single();
   if (!entry) throw new Error("Movimiento no encontrado");
+  // Un doble clic, o reversar una reversión, volvía a mover el dinero.
+  if (entry.status === "Reversed") throw new Error("Este movimiento ya está reversado.");
+  if (originalDeReversion(entry.dedupe_key)) throw new Error("Esto es una reversión: para deshacerla, elimínala.");
+
+  const { data: marcado, error: marcaErr } = await supabase
+    .from("journal_entries")
+    .update({ status: "Reversed" })
+    .eq("id", entryId)
+    .neq("status", "Reversed")
+    .select("id");
+  if (marcaErr) throw new Error(describeDbError(marcaErr));
+  if (!marcado?.length) throw new Error("Este movimiento ya está reversado.");
 
   if (entry.debt_id) {
-    const amt = Math.abs((entry.journal_lines ?? []).reduce((s: number, l: { amount: number }) => s + l.amount, 0));
+    const amt = devolucionADeuda({ status: entry.status, debtId: entry.debt_id, lineas: (entry.journal_lines ?? []).map((l: { amount: number }) => l.amount) });
     const { data: debt } = await supabase.from("debts").select("balance").eq("id", entry.debt_id).single();
     if (debt) await supabase.from("debts").update({ balance: round2(debt.balance + amt) }).eq("id", entry.debt_id);
   }
 
-  await supabase.from("journal_entries").update({ status: "Reversed" }).eq("id", entryId);
-
-  const { data: reversal } = await supabase
+  const { data: reversal, error: revErr } = await supabase
     .from("journal_entries")
     .insert({
       user_id: user.id,
@@ -195,17 +210,57 @@ export async function reverseEntry(entryId: string) {
       entry_date: hoy,
       effective_at: hoy,
       category: entry.category,
-      status: "Posted",
-      dedupe_key: `reversal-${entryId}-${Date.now()}`,
+      status: "Reversed",
+      dedupe_key: claveDeReversion(entryId, Date.now()),
       family_member_id: entry.family_member_id
     })
     .select()
     .single();
+  if (revErr) throw new Error(describeDbError(revErr));
   if (reversal) {
     await supabase.from("journal_lines").insert((entry.journal_lines ?? []).map((l: { account_id: string; amount: number }) => ({ entry_id: reversal.id, account_id: l.account_id, amount: -l.amount })));
   }
 
   await supabase.from("audit_log").insert({ user_id: user.id, action: "txn.reverse", object: entryId });
+  revalidarDinero();
+}
+
+/**
+ * D-226: eliminar un registro (lo anotado por error). Se borra como si nunca
+ * hubiera existido: si era pago de deuda vivo, el monto vuelve a la deuda; si
+ * tenía reversión —o era una—, se borra el par completo.
+ */
+export async function deleteEntry(entryId: string) {
+  const { supabase, user } = await requireUser();
+
+  const { data: entry } = await supabase.from("journal_entries").select("*, journal_lines(*)").eq("id", entryId).single();
+  if (!entry) throw new Error("Movimiento no encontrado");
+
+  const originalId = originalDeReversion(entry.dedupe_key) ?? entry.id;
+  const { data: original } =
+    originalId === entry.id ? { data: entry } : await supabase.from("journal_entries").select("*, journal_lines(*)").eq("id", originalId).maybeSingle();
+
+  if (original?.debt_id) {
+    const amt = devolucionADeuda({ status: original.status, debtId: original.debt_id, lineas: (original.journal_lines ?? []).map((l: { amount: number }) => l.amount) });
+    if (amt) {
+      const { data: debt } = await supabase.from("debts").select("balance").eq("id", original.debt_id).single();
+      if (debt) await supabase.from("debts").update({ balance: round2(debt.balance + amt) }).eq("id", original.debt_id);
+    }
+  }
+
+  // Las líneas se van en cascada (journal_lines.entry_id … on delete cascade).
+  const { error: revErr } = await supabase.from("journal_entries").delete().like("dedupe_key", patronDeReversiones(originalId));
+  if (revErr) throw new Error(describeDbError(revErr));
+  const { error } = await supabase.from("journal_entries").delete().in("id", [...new Set([originalId, entry.id])]);
+  if (error) throw new Error(describeDbError(error));
+
+  await supabase.from("audit_log").insert({ user_id: user.id, action: "txn.delete", object: `${entry.memo} · ${entry.entry_date}` });
+  revalidarDinero();
+}
+
+function revalidarDinero() {
   revalidatePath("/money");
+  revalidatePath("/money/budget");
+  revalidatePath("/money/analisis");
   revalidatePath("/debt");
 }

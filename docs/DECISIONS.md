@@ -4578,3 +4578,17 @@ implementa:
     existe («medico» → «Médico») para no partir el análisis en dos.
   - Análisis: «Fuera del presupuesto» pasa a «No planeado», desglosado por
     subcategoría.
+
+- **D-226 · Reversar anula el par; y se puede eliminar un registro.**
+  - Error: al reversar, el original quedaba `Reversed` y la reversión `Posted`
+    con las líneas invertidas. Los saldos ignoran lo `Reversed` pero sumaban la
+    reversión: el dinero se devolvía dos veces (cuenta 1000, gasto 500, reverso
+    → 1500). Gasto y presupuesto no se veían afectados (la reversión de un
+    gasto suma 0 de gasto); saldos de cuenta, patrimonio y transferencias sí.
+  - Ahora original y reversión quedan los dos `Reversed`: un par que se anula.
+    La migración 0085 corrige las reversiones ya hechas (solo datos).
+  - No se puede reversar dos veces (doble clic) ni reversar una reversión.
+  - **Eliminar** (pedido por la persona; deja sin efecto la regla «un
+    movimiento publicado no se elimina»): borra el registro como si no se
+    hubiera anotado. Si era pago de deuda vivo, el monto vuelve a la deuda; si
+    tiene reversión, o es una, se borra el par. Queda en `audit_log`.
