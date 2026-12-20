@@ -77,6 +77,8 @@ export default async function AnalisisDeGastoPage({ searchParams }: { searchPara
 
   const maxSerie = Math.max(...a.serie.map((s) => s.total), 1);
   const maxCat = Math.max(...a.categorias.map((c) => c.total), 1);
+  // D-225: las categorías sin línea en el presupuesto son las subcategorías de lo no planeado.
+  const noPlaneadas = a.categorias.filter((c) => !c.presupuestada && c.nombre !== SIN_CATEGORIA);
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -191,7 +193,7 @@ export default async function AnalisisDeGastoPage({ searchParams }: { searchPara
                   <b>{c.nombre}</b>{" "}
                   <span className="text-xs" style={{ color: "var(--muted)" }}>
                     {Math.round(c.pct)}% · {c.n} {c.n === 1 ? "gasto" : "gastos"}
-                    {!c.presupuestada && c.nombre !== SIN_CATEGORIA ? " · fuera del presupuesto" : ""}
+                    {!c.presupuestada && c.nombre !== SIN_CATEGORIA ? " · no planeado" : ""}
                   </span>
                 </span>
                 <b>{fmt(c.total)}</b>
@@ -260,13 +262,25 @@ export default async function AnalisisDeGastoPage({ searchParams }: { searchPara
         </Card>
 
         <Card>
-          <h3 className="font-bold">Fuera del presupuesto</h3>
+          <h3 className="font-bold">No planeado</h3>
           <p className="text-xs mb-2" style={{ color: "var(--muted)" }}>
-            Gasto en categorías sin línea en tu presupuesto.
+            Gasto en categorías sin línea en tu presupuesto, por subcategoría.
           </p>
           <div className="text-xl font-bold">{fmt(a.fueraDePresupuesto.total)}</div>
-          {a.fueraDePresupuesto.categorias.length ? (
-            <p className="text-sm mt-1">{a.fueraDePresupuesto.categorias.join(", ")}</p>
+          {noPlaneadas.length ? (
+            <div className="flex flex-col gap-1 mt-2" style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 8 }}>
+              {noPlaneadas.map((c) => (
+                <div key={c.nombre} className="flex justify-between text-sm" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span>
+                    {c.nombre}{" "}
+                    <span className="text-xs" style={{ color: "var(--muted)" }}>
+                      · {c.n} {c.n === 1 ? "gasto" : "gastos"}
+                    </span>
+                  </span>
+                  <b>{fmt(c.total)}</b>
+                </div>
+              ))}
+            </div>
           ) : (
             <p className="text-sm mt-1">Todo lo que gastaste tiene línea en el presupuesto.</p>
           )}

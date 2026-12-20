@@ -7,6 +7,7 @@ import { accountBalance, periodStats } from "@/lib/domain/money.ts";
 import { budgetQuincenaRow } from "@/lib/domain/budget.ts";
 import { quincenaFor } from "@/lib/domain/quincena.ts";
 
+import { gruposDeCategorias } from "@/lib/domain/money/categorias.ts";
 import { getUserTimeZone, todayForUser } from "@/lib/data/profile";
 import { todayInTimeZone } from "@/lib/domain/datetime.ts";
 import NewTransactionForm from "./NewTransactionForm";
@@ -151,7 +152,10 @@ export default async function MoneyPage() {
       <NewTransactionForm
         hoy={t0}
         accounts={accounts ?? []}
-        categories={(categories ?? []).map((c) => c.name)}
+        categorias={gruposDeCategorias(
+          (budgets ?? []).map((b) => b.category),
+          (categories ?? []).map((c) => c.name)
+        )}
         debts={debts ?? []}
         familyMembers={familyMembers ?? []}
       />

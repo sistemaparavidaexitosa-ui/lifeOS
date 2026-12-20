@@ -4562,3 +4562,19 @@ implementa:
     consumo vs pago de deudas y por persona; fuera del presupuesto.
   - Gastos sin categoría (anteriores a D-223) salen como «Sin categoría» y se
     dice cuánto suman.
+
+- **D-225 · Categorías de gasto: lista desplegable y subcategorías de lo no planeado.**
+  - D-223 cambió la lista de categorías por un campo de texto con sugerencias
+    (datalist); en el teléfono las sugerencias casi no se ven y la lista «había
+    desaparecido». Vuelve a ser un `<select>`.
+  - La lista tiene dos grupos: «Del presupuesto» (categorías con línea en
+    Presupuesto) y «No planeado» (todas las demás: sus subcategorías), más
+    «+ Agregar concepto no planeado…», que abre un campo para escribirlo.
+  - Sin migración: un gasto es no planeado porque su categoría no tiene línea
+    en el presupuesto, el mismo criterio que ya usa Análisis. Si mañana se crea
+    la línea, esos gastos pasan a planeados (los presupuestos no guardan
+    historia: `period = 'current'`).
+  - Lo escrito al agregar se compara sin acentos ni mayúsculas contra lo que ya
+    existe («medico» → «Médico») para no partir el análisis en dos.
+  - Análisis: «Fuera del presupuesto» pasa a «No planeado», desglosado por
+    subcategoría.

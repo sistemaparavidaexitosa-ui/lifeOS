@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { postTransaction } from "./actions";
 import { quincenaFor } from "@/lib/domain/quincena.ts";
+import { NUEVA_NO_PLANEADA } from "@/lib/domain/money/categorias.ts";
 
 interface AccountLite {
   id: string;
@@ -25,16 +26,20 @@ interface FamilyMemberLite {
 //   La fecha es la del gasto (cae en SU quincena, y se dice cuál), la categoría
 //   es obligatoria, y «Guardar y otro» deja el formulario abierto con la misma
 //   fecha y la misma cuenta.
+// D-225: la categoría vuelve a ser una lista desplegable (la de texto con
+//   sugerencias no se veía en el teléfono), en dos grupos: las del presupuesto
+//   y las subcategorías de gasto no planeado, más «Agregar concepto no
+//   planeado…», que abre un campo para escribirlo.
 export default function NewTransactionForm({
   hoy,
   accounts,
-  categories,
+  categorias,
   debts,
   familyMembers
 }: {
   hoy: string;
   accounts: AccountLite[];
-  categories: string[];
+  categorias: { presupuesto: string[]; noPlaneadas: string[] };
   debts: DebtLite[];
   familyMembers: FamilyMemberLite[];
 }) {
@@ -45,6 +50,7 @@ export default function NewTransactionForm({
   const [fecha, setFecha] = useState(hoy);
   const [cuenta, setCuenta] = useState(accounts[0]?.id ?? "");
   const [guardados, setGuardados] = useState(0);
+  const [categoria, setCategoria] = useState("");
   const quincena = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? quincenaFor(fecha) : null;
 
   if (!open) {
@@ -83,6 +89,7 @@ export default function NewTransactionForm({
             try {
               await postTransaction(fd);
               form.reset();
+              setCategoria("");
               setError(null);
               if (otro) {
                 // Fecha, cuenta y tipo se quedan: el siguiente es solo monto,
@@ -149,16 +156,45 @@ export default function NewTransactionForm({
           </select>
         )}
 
-        {/* PUNTO 2: conceptos de gasto SOLO en tipo "Gasto". D-223: obligatoria;
-            se elige de la lista o se escribe una nueva (entra al catálogo). */}
+        {/* PUNTO 2: conceptos de gasto SOLO en tipo "Gasto". D-223: obligatoria.
+            D-225: del presupuesto o no planeado; se puede agregar uno nuevo. */}
         {type === "expense" && (
           <>
-            <input name="category" list="categorias-de-gasto" placeholder="Categoría (elige o escribe una nueva)" required maxLength={80} autoComplete="off" />
-            <datalist id="categorias-de-gasto">
-              {categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
+            <select name="category" required value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+              <option value="">Categoría…</option>
+              {categorias.presupuesto.length > 0 && (
+                <optgroup label="Del presupuesto">
+                  {categorias.presupuesto.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="No planeado">
+                {categorias.noPlaneadas.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value={NUEVA_NO_PLANEADA}>+ Agregar concepto no planeado…</option>
+              </optgroup>
+            </select>
+            {categoria === NUEVA_NO_PLANEADA && (
+              <input
+                name="categoryNew"
+                placeholder="Concepto no planeado (p. ej. Regalos, Médico)"
+                required
+                maxLength={80}
+                autoComplete="off"
+                autoFocus
+              />
+            )}
+            {categoria && categoria !== NUEVA_NO_PLANEADA && (
+              <div className="text-xs" style={{ color: "var(--muted)", marginTop: -4 }}>
+                {categorias.presupuesto.includes(categoria) ? "Planeado: cuenta contra su línea del presupuesto." : "No planeado: no tiene línea en el presupuesto."}
+              </div>
+            )}
           </>
         )}
 

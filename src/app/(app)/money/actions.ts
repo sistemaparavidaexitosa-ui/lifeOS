@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/data/session";
 import { round2 } from "@/lib/domain/budget.ts";
 import { describeDbError } from "@/lib/supabase/errors";
 import { todayForUser } from "@/lib/data/profile";
+import { categoriaElegida } from "@/lib/domain/money/categorias.ts";
 
 const accountSchema = z.object({
   name: z.string().min(1),
@@ -45,6 +46,7 @@ const txnSchema = z.object({
   accountId: z.string().uuid(),
   accountToId: z.string().uuid().optional().or(z.literal("")),
   category: z.string().trim().max(80, "La categoría es demasiado larga.").optional(),
+  categoryNew: z.string().trim().max(80, "La categoría es demasiado larga.").optional(),
   effectiveAt: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.")
@@ -66,6 +68,7 @@ export async function postTransaction(formData: FormData) {
     accountId: formData.get("accountId"),
     accountToId: formData.get("accountToId") ?? "",
     category: formData.get("category") ?? undefined,
+    categoryNew: formData.get("categoryNew") ?? undefined,
     effectiveAt: formData.get("effectiveAt") || undefined,
     familyMemberId: formData.get("familyMemberId") ?? "",
     debtId: formData.get("debtId") ?? ""
@@ -81,8 +84,18 @@ export async function postTransaction(formData: FormData) {
   const effectiveAt = parsed.effectiveAt ?? hoy;
   if (effectiveAt > hoy) throw new Error("La fecha del movimiento no puede ser futura.");
   // D-223: sin categoría, un gasto es invisible para el análisis de gasto.
-  const category = parsed.category ?? "";
-  if (parsed.type === "expense" && !category) throw new Error("Elige una categoría para el gasto.");
+  // D-225: o se elige de la lista, o se agrega un concepto no planeado; si lo
+  // escrito ya existe con otra forma, se usa el nombre que ya existe.
+  let category = parsed.category ?? "";
+  if (parsed.type === "expense") {
+    const [{ data: cats }, { data: lineas }] = await Promise.all([
+      supabase.from("categories").select("name"),
+      supabase.from("budgets").select("category").eq("period", "current")
+    ]);
+    const existentes = [...(lineas ?? []).map((l) => l.category), ...(cats ?? []).map((c) => c.name)];
+    category = categoriaElegida(category, parsed.categoryNew ?? "", existentes);
+    if (!category) throw new Error("Elige una categoría para el gasto, o escribe el concepto no planeado.");
+  }
   const amountMinor = round2(parsed.amount);
   const dedupeKey = `${parsed.memo}|${effectiveAt}|${amountMinor}`;
   const debtId = parsed.type === "expense" && parsed.debtId ? parsed.debtId : null;
